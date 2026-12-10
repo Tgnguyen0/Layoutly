@@ -1,4 +1,4 @@
-export const API_ORIGIN = 'http://localhost:8080'
+export const API_ORIGIN = 'https://layoutly-be.onrender.com'
 const BASE = API_ORIGIN + '/api/figma'
 
 async function request(path, { token } = {}) {

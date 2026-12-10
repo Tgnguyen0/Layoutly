@@ -12,7 +12,7 @@ import {
   FolderIcon,
   LinkIcon,
 } from '@heroicons/react/24/outline'
-import { downloadSnapshotZip, fetchSnapshotPreview, importSelection, pollBridgeSession, snapshotApi } from './lib/api.js'
+import { downloadSnapshotZip, fetchSnapshotPreview, importSelection, pollBridgeSession, snapshotApi, API_ORIGIN } from './lib/api.js'
 
 const VIEWPORTS = [
   { key: 'desktop', label: 'Desktop', width: 1440 },
@@ -39,7 +39,7 @@ function errorMessage(error) {
     return `Figma đang giới hạn API. Thử lại sau khoảng ${minutes} phút.`
   }
   if (error?.message === 'Failed to fetch') {
-    return 'Không kết nối được backend (localhost:8080). Hãy bật backend rồi bấm Thử lại.'
+    return `Không kết nối được backend (${API_ORIGIN}). Nếu là Render, đợi khoảng 1 phút rồi bấm Thử lại.`
   }
   return error?.message || String(error)
 }

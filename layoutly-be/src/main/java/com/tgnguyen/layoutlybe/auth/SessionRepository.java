@@ -21,4 +21,8 @@ public interface SessionRepository extends JpaRepository<UserSession, UUID> {
     @Modifying
     @Query("delete from UserSession s where s.expiresAt < :now")
     int deleteExpired(@Param("now") Instant now);
+
+    @Modifying
+    @Query("delete from UserSession s where s.user.id = :userId")
+    int deleteByUserId(@Param("userId") UUID userId);
 }
