@@ -21,15 +21,28 @@ import java.util.Map;
 @RequestMapping("/api/auth")
 public class AuthController {
     private final AuthService auth;
+    private final PasswordResetService reset;
+    private final MailService mail;
+    private final LoginThrottle throttle;
 
-    public AuthController(AuthService auth) {
+    public AuthController(AuthService auth, PasswordResetService reset,
+            MailService mail, LoginThrottle throttle) {
         this.auth = auth;
+        this.reset = reset;
+        this.mail = mail;
+        this.throttle = throttle;
     }
 
     public record RegisterRequest(String displayName, String email, String password, String acceptedTermsVersion) {
     }
 
     public record LoginRequest(String email, String password, Boolean rememberMe) {
+    }
+
+    public record ForgotRequest(String email) {
+    }
+
+    public record ResetRequest(String token, String password) {
     }
 
     public record UserView(String id, String displayName, String email) {
@@ -43,11 +56,15 @@ public class AuthController {
 
     @GetMapping("/capabilities")
     public Map<String, Object> capabilities() {
-        // contractVersion 1 la hop dong frontend yeu cau. passwordReset chua bat: can gui email truoc.
+        // contractVersion 1 la hop dong frontend yeu cau. passwordReset chua bat: can
+        // gui email truoc.
         return Map.of("contractVersion", 1, "login", true, "registration", true, "passwordReset", false);
     }
 
-    /** Buoc 1 cua CSRF double-submit: dat cookie va tra token de frontend gui lai trong header. */
+    /**
+     * Buoc 1 cua CSRF double-submit: dat cookie va tra token de frontend gui lai
+     * trong header.
+     */
     @GetMapping("/csrf")
     public ResponseEntity<Map<String, String>> csrf(HttpServletRequest request) {
         String token = CsrfFilter.cookieToken(request);
@@ -66,7 +83,8 @@ public class AuthController {
 
     @PostMapping(value = "/register", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<AuthResponse> register(@RequestBody RegisterRequest body, HttpServletRequest request) {
-        AuthService.Issued issued = auth.register(body.displayName(), body.email(), body.password(), body.acceptedTermsVersion());
+        AuthService.Issued issued = auth.register(body.displayName(), body.email(), body.password(),
+                body.acceptedTermsVersion());
         return respond(HttpStatus.CREATED, issued, false, request);
     }
 
@@ -93,10 +111,12 @@ public class AuthController {
     }
 
     private ResponseEntity<AuthResponse> respond(HttpStatus status, AuthService.Issued issued,
-                                                 boolean persistent, HttpServletRequest request) {
+            boolean persistent, HttpServletRequest request) {
         ResponseCookie.ResponseCookieBuilder cookie = baseCookie(issued.token(), request);
-        // Khong "ghi nho": cookie phien (het khi dong trinh duyet), server van het han sau 24 gio.
-        if (persistent) cookie.maxAge(issued.ttl());
+        // Khong "ghi nho": cookie phien (het khi dong trinh duyet), server van het han
+        // sau 24 gio.
+        if (persistent)
+            cookie.maxAge(issued.ttl());
         return ResponseEntity.status(status)
                 .header(HttpHeaders.SET_COOKIE, cookie.build().toString())
                 .body(new AuthResponse(UserView.of(issued.user())));
@@ -108,5 +128,30 @@ public class AuthController {
                 .secure(request.isSecure())
                 .sameSite("Lax")
                 .path("/");
+    }
+
+    @PostMapping(value = "/forgot-password", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Void> forgot(@RequestBody ForgotRequest body, HttpServletRequest request) {
+        if (!mail.isConfigured())
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Tính năng này chưa khả dụng.");
+        String key = "forgot|" + request.getRemoteAddr();
+        if (throttle.isBlocked(key))
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Bạn đã yêu cầu quá nhiều lần. Vui lòng thử lại sau 15 phút.");
+        throttle.recordFailure(key); // dùng LoginThrottle như bộ đếm: mỗi request tính 1 lần
+        reset.request(body.email());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping(value = "/reset-password", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Void> resetPassword(@RequestBody ResetRequest body, HttpServletRequest request) {
+        String key = "reset|" + request.getRemoteAddr();
+        if (throttle.isBlocked(key))
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Bạn đã thử quá nhiều lần. Vui lòng thử lại sau.");
+        throttle.recordFailure(key);
+        reset.confirm(body.token(), body.password());
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, baseCookie("", request).maxAge(0).build().toString())
+                .build();
     }
 }

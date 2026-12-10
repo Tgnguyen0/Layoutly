@@ -13,8 +13,8 @@ import DashboardPage from './DashboardPage.jsx'
 import '../styles/public.css'
 import '../styles/visual.css'
 
-const authRoutes = { '/login': 'login', '/register': 'register', '/forgot-password': 'forgot' }
-const titles = { '/': 'Layoutly - Figma to code', '/login': 'Đăng nhập - Layoutly', '/register': 'Đăng ký - Layoutly', '/forgot-password': 'Quên mật khẩu - Layoutly', '/terms': 'Điều khoản & dữ liệu - Layoutly' }
+const authRoutes = { '/login': 'login', '/register': 'register', '/forgot-password': 'forgot', '/reset-password': 'reset' }
+const titles = { '/': 'Layoutly - Figma to code', '/login': 'Đăng nhập - Layoutly', '/register': 'Đăng ký - Layoutly', '/forgot-password': 'Quên mật khẩu - Layoutly', '/terms': 'Điều khoản & dữ liệu - Layoutly', '/reset-password': 'Đặt lại mật khẩu - Layoutly' }
 
 export default function PublicSite({ route }) {
   useEffect(() => {
