@@ -28,6 +28,8 @@ public class AuthService {
 
     static final Duration SHORT_SESSION = Duration.ofHours(24);
     static final Duration LONG_SESSION = Duration.ofDays(30);
+    /** Frontend gui SHA-256 hex (64 ky tu), khong bao gio gui mat khau tho. */
+    private static final Pattern CLIENT_HASH = Pattern.compile("^[0-9a-f]{64}$");
     private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
     private static final String BAD_CREDENTIALS = "Email hoặc mật khẩu không đúng.";
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -66,8 +68,8 @@ public class AuthService {
         if (cleanEmail.isEmpty() || cleanEmail.length() > 254 || !EMAIL.matcher(cleanEmail).matches()) {
             throw bad("Email không hợp lệ.");
         }
-        if (password == null || password.length() < 12 || password.length() > 128) {
-            throw bad("Mật khẩu cần từ 12 đến 128 ký tự.");
+        if (password == null || !CLIENT_HASH.matcher(password).matches()) {
+            throw bad("Mật khẩu không hợp lệ.");
         }
         if (!"1".equals(acceptedTermsVersion))
             throw bad("Cần đồng ý với điều khoản để tạo tài khoản.");
@@ -88,7 +90,7 @@ public class AuthService {
     public Issued login(String email, String password, boolean remember, String clientIp) {
         String cleanEmail = normalizeEmail(email);
         if (cleanEmail.isEmpty() || cleanEmail.length() > 254 || password == null
-                || password.isEmpty() || password.length() > 128) {
+                || !CLIENT_HASH.matcher(password).matches()) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, BAD_CREDENTIALS);
         }
         String key = clientIp + "|" + cleanEmail;
@@ -179,8 +181,8 @@ public class AuthService {
 
     @Transactional
     public void setPassword(UserAccount user, String newPassword) {
-        if (newPassword == null || newPassword.length() < 12 || newPassword.length() > 128) {
-            throw bad("Mật khẩu cần từ 12 đến 128 ký tự.");
+        if (newPassword == null || !CLIENT_HASH.matcher(newPassword).matches()) {
+            throw bad("Mật khẩu không hợp lệ.");
         }
         user.changePasswordHash(encoder.encode(prehash(newPassword)));
         users.save(user);
