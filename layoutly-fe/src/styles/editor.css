@@ -132,7 +132,10 @@
 .db-format { font-size: 9px; color: #11758a; background: #e3f5f7; padding: 2px 5px; border-radius: 3px; display: inline-block; margin-top: 5px; }
 .db-card-content > p { color: #64748b; font-size: 10px; margin-top: 7px; }
 .db-card-menu { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid #e5e9ea; margin-top: 12px; font-size: 11px; }
-.db-card-menu button { border: 0; background: transparent; text-align: left; padding: 0; color: #7d8c96; cursor: not-allowed; }
+.db-card-menu button { border: 0; background: transparent; text-align: left; padding: 0; font: inherit; color: #102638; cursor: pointer; }
+.db-card-menu button:hover:not(:disabled), .db-card-menu a:hover { text-decoration: underline; }
+.db-card-menu button:last-child { color: #b42318; }
+.db-card-menu button:disabled { color: #7d8c96; cursor: not-allowed; }
 .db-new-card { border: 1px dashed #d9e2e5; border-radius: 8px; padding: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; background: #fafbf9; }
 .db-new-card > svg { background: #123b52; color: white; border-radius: 50%; width: 38px; height: 38px; padding: 8px; }
 .db-new-card strong { font-size: 13px; }

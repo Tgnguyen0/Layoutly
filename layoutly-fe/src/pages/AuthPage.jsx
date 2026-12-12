@@ -4,6 +4,7 @@ import Brand from '../components/public/Brand.jsx'
 import ProductShowcase from '../components/public/ProductShowcase.jsx'
 import { setCurrentUser } from '../lib/auth.js'
 import { accountCapabilities, submitAccountForm, UNAVAILABLE_ACCOUNTS, validateAccountForm } from '../lib/accounts.js'
+import { projectApi } from '../lib/api.js'
 
 const texts = {
   login: { title: 'Chào mừng bạn trở lại.', subtitle: 'Tiếp tục hành trình từ thiết kế đến mã nguồn.', action: 'Đăng nhập' },
@@ -84,7 +85,16 @@ export default function AuthPage({ mode }) {
       setValues(current => ({ ...current, password: '', confirmPassword: '' }))
       if (mode === 'forgot') setNotice({ error: false, text: 'Nếu email đã được đăng ký, bạn sẽ nhận được liên kết đặt lại mật khẩu.' })
       else if (mode === 'reset') setDone(true)              
-      else { setCurrentUser(result.user); window.location.hash = '#workspace' }
+      else {
+        setCurrentUser(result.user)
+        // Đã có dự án lưu trong tài khoản -> dashboard; chưa có -> workspace để nhập thiết kế đầu tiên.
+        let target = '#/dashboard'
+        try {
+          const saved = await projectApi.list(controller.signal)
+          if (!Array.isArray(saved) || saved.length === 0) target = '#workspace'
+        } catch { /* không kiểm tra được: vào dashboard, nơi hiển thị lỗi nếu có */ }
+        if (!controller.signal.aborted) window.location.hash = target
+      }
     } catch (error) {
       if (submission.current === controller) setNotice({ error: true, text: error.name === 'AbortError' ? 'Yêu cầu quá thời gian chờ. Vui lòng thử lại.' : error.message })
     } finally {
@@ -135,7 +145,7 @@ export default function AuthPage({ mode }) {
             {mode !== 'forgot' && field('password', mode === 'reset' ? 'Mật khẩu mới' : 'Mật khẩu', { type: showPassword ? 'text' : 'password', autoComplete: mode === 'login' ? 'current-password' : 'new-password', placeholder: mode === 'login' ? 'Nhập mật khẩu' : 'Tối thiểu 12 ký tự', visible: showPassword, toggle: () => setShowPassword(x => !x) })}
             {(mode === 'register' || mode === 'reset') && field('confirmPassword', 'Xác nhận mật khẩu', { type: showConfirmation ? 'text' : 'password', autoComplete: 'new-password', placeholder: 'Nhập lại mật khẩu', visible: showConfirmation, toggle: () => setShowConfirmation(x => !x) })}
             {mode === 'login' && <div className="ly-form-options"><label className="ly-checkbox"><input name="remember" type="checkbox" checked={values.remember} onChange={e => update('remember', e.target.checked)} disabled={busy} />Ghi nhớ đăng nhập</label>{capabilities.passwordReset && <a href="/#/forgot-password">Quên mật khẩu?</a>}</div>}
-            {mode === 'register' && <div className="ly-consent">{/* giữ nguyên khối consent cũ */}</div>}
+            {mode === 'register' && <div className="ly-consent"><label className="ly-checkbox"><input name="consent" type="checkbox" checked={values.consent} onChange={e => update('consent', e.target.checked)} disabled={busy} aria-invalid={Boolean(errors.consent)} />Tôi đồng ý với <a href="/#/terms" target="_blank" rel="noreferrer">Điều khoản &amp; dữ liệu</a></label>{errors.consent && <p className="ly-field-error" role="alert">{errors.consent}</p>}</div>}
             {missingToken && <div className="ly-form-notice ly-notice-error" role="alert">Liên kết không hợp lệ hoặc đã được dùng. <a href="/#/forgot-password">Yêu cầu liên kết mới</a>.</div>}
             {notice && <div className={`ly-form-notice ${notice.error ? 'ly-notice-error' : ''}`} role={notice.error ? 'alert' : 'status'}>{notice.text}</div>}
             <button className="ly-button ly-button-primary ly-submit" type="submit" disabled={busy || checking || !enabled || missingToken}>{busy || checking ? <LoaderCircle size={17} className="ly-spinner" /> : null}{busy ? 'Đang xử lý…' : content.action}</button>
