@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { downloadSnapshotExport, figmaApi, snapshotApi } from '../lib/api.js'
+import { downloadSnapshotExport, figmaApi, projectApi, snapshotApi } from '../lib/api.js'
+import { getAuthState } from '../lib/auth.js'
+import useAuth from './useAuth.js'
 import { parseDesignTarget } from '../lib/workspace.js'
 
 export default function useSnapshotWorkspace() {
@@ -16,6 +18,8 @@ export default function useSnapshotWorkspace() {
   const generation = useRef(0)
   const alive = useRef(true)
   const codeRequest = useRef(0)
+  const saving = useRef(new Set())
+  const { user } = useAuth()
 
   const accept = useCallback(data => {
     generation.current += 1
@@ -28,7 +32,13 @@ export default function useSnapshotWorkspace() {
 
   useEffect(() => {
     alive.current = true
-    const id = new URLSearchParams(window.location.search).get('snapshotId') || sessionStorage.getItem('layoutly_snapshot_id')
+    // "Tạo dự án mới" (hash có import=1): bắt đầu workspace trống, không khôi phục snapshot của phiên trước.
+    const startFresh = new URLSearchParams(window.location.hash.split('?')[1] || '').get('import') === '1'
+    if (startFresh) {
+      try { sessionStorage.removeItem('layoutly_snapshot_id') } catch { /* bỏ qua */ }
+      window.history.replaceState(null, '', '/#workspace')
+    }
+    const id = startFresh ? null : new URLSearchParams(window.location.search).get('snapshotId') || sessionStorage.getItem('layoutly_snapshot_id')
     const epoch = generation.current
     if (id) {
       setBusy('restore')
@@ -65,13 +75,49 @@ export default function useSnapshotWorkspace() {
     try {
       const result = await callback()
       if (!alive.current || epoch !== generation.current) return false
-      if (result?.snapshotId) accept(result)
+      if (result?.snapshotId) {
+        accept(result)
+        if (name === 'import' || name === 'refresh' || name === 'bridge') await saveProject(result)
+      }
       return true
     } catch (caught) {
       if (alive.current && epoch === generation.current) setError(caught.message)
       return false
     } finally { if (alive.current) setBusy('') }
   }
+
+  // overwrite=false: chỉ tạo dự án nếu snapshot này chưa có dự án nào (dùng cho tự động lưu, không ghi đè bản đã có).
+  async function saveProject(data, { overwrite = true } = {}) {
+    if (!getAuthState().user) {
+      if (overwrite) setStatus('Bạn chưa đăng nhập nên dự án chưa được lưu. Hãy đăng nhập rồi nhập lại.')
+      return
+    }
+    const id = data.snapshotId
+    if (saving.current.has(id)) return
+    saving.current.add(id)
+    try {
+      const existing = (await projectApi.list()).find(project => project.snapshotId === id)
+      if (existing && !overwrite) return
+      const [html, css, react] = await Promise.all([snapshotApi.html(id), snapshotApi.css(id), snapshotApi.react(id)])
+      const files = [
+        { path: 'index.html', content: html.raw },
+        { path: 'styles.css', content: css.raw },
+        { path: 'App.jsx', content: react.raw },
+      ]
+      if (existing) await projectApi.update(existing.id, { files })
+      else await projectApi.create({ name: data.fileName || 'Dự án Layoutly', framework: 'REACT', snapshotId: id, files })
+      setStatus('Đã lưu dự án vào tài khoản.')
+    } catch (caught) {
+      setError(`Đã nhập thiết kế nhưng chưa lưu vào tài khoản: ${caught.message}`)
+    } finally {
+      saving.current.delete(id)
+    }
+  }
+
+  // Mọi snapshot đang mở (nhập mới, khôi phục phiên cũ, mở bằng ID) đều được đảm bảo có dự án trong tài khoản.
+  useEffect(() => {
+    if (snapshot && user) saveProject(snapshot, { overwrite: false })
+  }, [snapshot?.snapshotId, user?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function importDesign(input) {
     const target = parseDesignTarget(input)
@@ -81,6 +127,10 @@ export default function useSnapshotWorkspace() {
   async function openSnapshot(id) {
     if (!/^[a-zA-Z0-9-]+$/.test(id.trim())) { setError('Snapshot ID không hợp lệ.'); return false }
     return operation('open', async () => (await snapshotApi.get(id.trim())).json)
+  }
+  async function importBridgeSnapshot(id) {
+    if (!/^[a-zA-Z0-9-]+$/.test(id.trim())) { setError('Snapshot ID không hợp lệ.'); return false }
+    return operation('bridge', async () => (await snapshotApi.get(id.trim())).json)
   }
   async function refresh() {
     if (!snapshot || !token.trim() || !window.confirm('Refresh sẽ thay thế snapshot và mã sinh ra. Tiếp tục?')) return
@@ -104,5 +154,5 @@ export default function useSnapshotWorkspace() {
     if (success) setStatus('Backend đã lưu fixture.')
   }
   const refreshCode = useCallback(() => setVersion(v => v + 1), [])
-  return { snapshot, tree, code, tab, setTab, busy, error, status, version, token, setToken, bridge, importDesign, openSnapshot, refresh, exportProject, validateToken, saveFixture, refreshCode }
+  return { snapshot, tree, code, tab, setTab, busy, error, status, version, token, setToken, bridge, importDesign, openSnapshot, importBridgeSnapshot, refresh, exportProject, validateToken, saveFixture, refreshCode }
 }

@@ -33,6 +33,15 @@ export function validateAccountForm(mode, values) {
   return errors
 }
 
+// Mật khẩu không bao giờ rời trình duyệt ở dạng thô: gửi SHA-256 hex (64 ký tự), server bcrypt tiếp.
+export async function hashPassword(password) {
+  const subtle = globalThis.crypto?.subtle
+  if (!subtle) throw new Error('Trình duyệt không hỗ trợ mã hoá an toàn. Hãy dùng HTTPS hoặc trình duyệt mới hơn.')
+  const bytes = new TextEncoder().encode(`layoutly:v1:${password}`)
+  const digest = await subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
+}
+
 const CAPABILITY = { login: 'login', register: 'registration', forgot: 'passwordReset', reset: 'passwordReset' }
 const ENDPOINT = { forgot: 'forgot-password', reset: 'reset-password' }
 
@@ -45,10 +54,11 @@ export async function submitAccountForm(mode, values, capabilities, signal) {
   if (csrf.headerName !== 'X-CSRF-TOKEN' || typeof csrf.token !== 'string' || !csrf.token) {
     throw new Error('Phiên bảo mật không hợp lệ.')
   }
+  const password = mode === 'forgot' ? null : await hashPassword(values.password)
   const body = mode === 'forgot' ? { email: values.email.trim() }
-    : mode === 'reset' ? { token: values.token, password: values.password }
-      : mode === 'register' ? { displayName: values.name.trim(), email: values.email.trim(), password: values.password, acceptedTermsVersion: '1' }
-        : { email: values.email.trim(), password: values.password, rememberMe: values.remember }
+    : mode === 'reset' ? { token: values.token, password }
+      : mode === 'register' ? { displayName: values.name.trim(), email: values.email.trim(), password, acceptedTermsVersion: '1' }
+        : { email: values.email.trim(), password, rememberMe: values.remember }
   const response = await fetch(`/api/auth/${ENDPOINT[mode] ?? mode}`, {
     method: 'POST', credentials: 'same-origin', signal,
     headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf.token }, body: JSON.stringify(body),

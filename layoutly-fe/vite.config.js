@@ -6,6 +6,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      // https://layoutly-be.onrender.com
       // Trong dev, forward /api sang backend Spring Boot (layoutly-be) chay o port 8080
       '/api': {
         target: 'https://layoutly-be.onrender.com',

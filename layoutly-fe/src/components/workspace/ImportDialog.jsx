@@ -37,7 +37,7 @@ function BridgePairing({ workspace }) {
         if (!active) return
         setSession(view)
         if (view.snapshotId && view.snapshotAt && view.snapshotAt !== handled.current) {
-          const ok = await latest.current.openSnapshot(view.snapshotId)
+          const ok = await latest.current.importBridgeSnapshot(view.snapshotId)
           if (ok && active) { handled.current = view.snapshotAt; setRequested('') }
         }
       } catch (caught) {
