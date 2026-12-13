@@ -1,82 +1,34 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FilePlus2, Menu, Plus, Search, X } from 'lucide-react'
 import DashboardSidebar from '../components/dashboard/DashboardSidebar.jsx'
 import ProjectCard from '../components/dashboard/ProjectCard.jsx'
-import { projectApi } from '../lib/api.js'
+import { projectApi } from '../lib/projects.js'
+import { initials, useAccount } from '../contexts/AccountContext.jsx'
 import '../styles/editor.css'
 
-function ProjectDialog({ dialog, onClose, onRename, onDelete }) {
-  const ref = useRef(null)
-  const isRename = dialog.type === 'rename'
-  const [name, setName] = useState(dialog.project.name)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    ref.current.showModal()
-    return () => ref.current?.close()
-  }, [])
-  async function submit(event) {
-    event.preventDefault()
-    if (busy) return
-    setBusy(true); setError('')
-    try {
-      if (isRename) {
-        const clean = name.trim()
-        if (!clean || clean.length > 120) throw new Error('Tên dự án cần từ 1 đến 120 ký tự.')
-        if (clean !== dialog.project.name) await onRename(dialog.project, clean)
-      } else {
-        await onDelete(dialog.project)
-      }
-      onClose()
-    } catch (caught) {
-      setError(caught.message)
-      setBusy(false)
-    }
-  }
-  return <dialog className="we-dialog" ref={ref} aria-labelledby="project-dialog-title" onCancel={event => { event.preventDefault(); if (!busy) onClose() }}>
-    <form onSubmit={submit}>
-      <div className="we-dialog-heading"><h2 id="project-dialog-title">{isRename ? 'Đổi tên dự án' : 'Xóa dự án'}</h2><button type="button" className="we-icon" aria-label="Đóng" disabled={busy} onClick={onClose}><X size={18} /></button></div>
-      {isRename
-        ? <label className="we-field">Tên dự án<input value={name} onChange={e => setName(e.target.value)} maxLength={120} required autoFocus autoComplete="off" /></label>
-        : <p>Xóa dự án <strong>{dialog.project.name}</strong> khỏi tài khoản? Hành động này không hoàn tác được.</p>}
-      {error && <p className="we-error" role="alert">{error}</p>}
-      <div className="we-dialog-actions"><button type="button" className="ly-button ly-button-quiet" disabled={busy} onClick={onClose}>Hủy</button><button type="submit" className="ly-button ly-button-primary" disabled={busy}>{busy ? 'Đang xử lý...' : isRename ? 'Lưu tên' : 'Xóa dự án'}</button></div>
-    </form>
-  </dialog>
-}
-
 export default function DashboardPage() {
+  const { user } = useAccount()
+  const [all, setAll] = useState([])
   const [projects, setProjects] = useState([])
   const [loading, setLoading] = useState(true)
-  const [loginRequired, setLoginRequired] = useState(false)
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('ALL')
   const [sort, setSort] = useState('newest')
   const [drawer, setDrawer] = useState(false)
-  const [dialog, setDialog] = useState(null)
+  const [refresh, setRefresh] = useState(0)
+  const [history, setHistory] = useState(null)
   useEffect(() => {
-    const controller = new AbortController()
-    projectApi.list(controller.signal)
-      .then(list => setProjects(Array.isArray(list) ? list : []))
-      .catch(caught => {
-        if (controller.signal.aborted) return
-        if (caught.status === 401) setLoginRequired(true)
-        else setError(caught.message)
-      })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [])
-  async function rename(project, name) {
-    await projectApi.rename(project.id, name)
-    setProjects(list => list.map(item => item.id === project.id ? { ...item, name } : item))
-  }
-  async function remove(project) {
-    await projectApi.remove(project.id)
-    setProjects(list => list.filter(item => item.id !== project.id))
-    // Workspace tự lưu snapshot đang mở nếu chưa có dự án: bỏ snapshot vừa xóa khỏi phiên để nó không tự tạo lại.
-    try { if (project.snapshotId && sessionStorage.getItem('layoutly_snapshot_id') === project.snapshotId) sessionStorage.removeItem('layoutly_snapshot_id') } catch { /* bỏ qua */ }
-  }
+    let active = true
+    setLoading(true); setError('')
+    const timer = setTimeout(() => {
+      Promise.all([projectApi.list(query, filter === 'ALL' || filter === 'SHARED' ? '' : filter), projectApi.list()])
+        .then(([result, total]) => { if (active) { setProjects(filter === 'SHARED' ? [] : result.projects); setAll(total.projects) } })
+        .catch(caught => { if (active) setError(caught.message) }).finally(() => { if (active) setLoading(false) })
+    }, 200)
+    return () => { active = false; clearTimeout(timer) }
+  }, [query, filter, refresh, user.id])
   useEffect(() => {
     if (!drawer) return
     const previous = document.activeElement
@@ -86,8 +38,7 @@ export default function DashboardPage() {
     const close = event => {
       if (event.key === 'Escape') setDrawer(false)
       if (event.key === 'Tab') {
-        const items = focusable()
-        const first = items[0], last = items.at(-1)
+        const items = focusable(), first = items[0], last = items.at(-1)
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
         if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
       }
@@ -95,21 +46,52 @@ export default function DashboardPage() {
     document.addEventListener('keydown', close)
     return () => { document.removeEventListener('keydown', close); previous?.focus?.() }
   }, [drawer])
-  const counts = { ALL: projects.length, REACT: projects.filter(p => p.framework === 'REACT').length, HTML: projects.filter(p => p.framework === 'HTML').length }
-  const needle = query.trim().toLowerCase()
-  const visible = projects
-    .filter(p => filter === 'SHARED' ? false : (filter === 'ALL' || p.framework === filter) && p.name.toLowerCase().includes(needle))
-    .sort((a, b) => sort === 'name' ? a.name.localeCompare(b.name, 'vi') : (sort === 'oldest' ? 1 : -1) * (new Date(a.updatedAt) - new Date(b.updatedAt)))
-  const hasProjects = projects.length > 0
-  return <main id="public-main" className={`dashboard-page ${drawer ? 'db-drawer-open' : ''}`}>
+  async function create() {
+    const name = window.prompt('Tên dự án mới:', 'Thiết kế mới')
+    if (!name?.trim() || busy) return
+    setBusy(true); setError('')
+    try {
+      const { project } = await projectApi.create({ name: name.trim(), framework: 'REACT' })
+      window.location.href = '/?projectId=' + project.id + '#/workspace?import=1'
+    } catch (caught) { setError(caught.message) } finally { setBusy(false) }
+  }
+  async function action(kind, project) {
+    if (busy) return
+    let body
+    if (kind === 'rename') {
+      const name = window.prompt('Tên dự án:', project.name)
+      if (!name?.trim()) return
+      body = { name: name.trim(), version: project.version }
+    }
+    if (kind === 'edit') {
+      const description = window.prompt('Mô tả dự án:', project.description)
+      if (description === null) return
+      body = { description, version: project.version }
+    }
+    if (kind === 'delete' && !window.confirm('Xóa dự án “' + project.name + '” khỏi dashboard?')) return
+    setBusy(true); setError('')
+    try {
+      if (body) await projectApi.update(project.id, body)
+      else if (kind === 'delete') await projectApi.remove(project.id)
+      else if (kind === 'duplicate') await projectApi.duplicate(project.id)
+      else if (kind === 'history') {
+        const result = await projectApi.exports(project.id)
+        setHistory({ name: project.name, items: result.exports })
+      }
+      setRefresh(value => value + 1)
+    } catch (caught) { setError(caught.message) } finally { setBusy(false) }
+  }
+  const sorted = [...projects].sort((a, b) => sort === 'name' ? a.name.localeCompare(b.name, 'vi') : (sort === 'oldest' ? 1 : -1) * (new Date(a.updatedAt) - new Date(b.updatedAt)))
+  return <main id="public-main" className={'dashboard-page ' + (drawer ? 'db-drawer-open' : '')}>
     {drawer && <button className="db-backdrop" type="button" aria-label="Đóng sidebar" onClick={() => setDrawer(false)} />}
     <DashboardSidebar onClose={() => setDrawer(false)} />
-    <section className="db-main"><div className="db-heading"><div><button type="button" className="we-icon db-menu" aria-label="Mở sidebar" onClick={() => setDrawer(true)}><Menu size={20} /></button><h1>Dự án của tôi</h1><p>Quản lý và tiếp tục với thiết kế đã nhập.</p></div><label className="db-search"><Search size={16} /><input placeholder="Tìm dự án, thư mục..." aria-label="Tìm dự án" value={query} onChange={e => setQuery(e.target.value)} /></label><a className="ly-button ly-button-primary" href="/#/workspace?import=1"><Plus size={17} />Tạo dự án mới</a></div>
-      <div className="db-filters"><div className="we-segment">{[['ALL', `Tất cả (${counts.ALL})`], ['REACT', `React (${counts.REACT})`], ['HTML', `HTML/CSS (${counts.HTML})`], ['SHARED', 'Đã chia sẻ (0)']].map(([value, label]) => <button type="button" key={value} className={filter === value ? 'is-active' : ''} onClick={() => setFilter(value)}>{label}</button>)}</div><select aria-label="Sắp xếp dự án" value={sort} onChange={e => setSort(e.target.value)}><option value="newest">Mới nhất</option><option value="oldest">Cũ nhất</option><option value="name">Tên A–Z</option></select></div>
-      {loginRequired && <p className="db-local-notice">Bạn cần <a href="/#/login">đăng nhập</a> để xem các dự án đã lưu trong tài khoản.</p>}
+    <section className="db-main"><div className="db-topbar"><a href="/">Không gian làm việc / <strong>Dự án</strong></a><a className="db-topbar-account" href="/#/account"><span className="ac-avatar">{initials(user.displayName)}</span><span>Tài khoản của tôi</span></a></div>
+      <div className="db-heading"><div><button type="button" className="we-icon db-menu" aria-label="Mở sidebar" onClick={() => setDrawer(true)}><Menu size={20} /></button><span className="db-welcome">{'Xin chào, ' + user.displayName.split(' ').at(-1)}</span><h1>Dự án của tôi</h1><p>Tiếp tục từ thiết kế gần nhất, hoặc bắt đầu một ý tưởng mới.</p></div><label className="db-search"><Search size={16} /><input placeholder="Tìm theo tên thiết kế…" aria-label="Tìm dự án" value={query} onChange={e => setQuery(e.target.value)} /></label><button className="ly-button ly-button-primary" type="button" disabled={busy} onClick={create}><Plus size={17} />Tạo dự án mới</button></div>
+      <div className="db-filters"><div className="we-segment">{[['ALL', 'Tất cả (' + all.length + ')'], ['REACT', 'React (' + all.filter(p => p.framework === 'REACT').length + ')'], ['REACT_NATIVE', 'React Native (' + all.filter(p => p.framework === 'REACT_NATIVE').length + ')'], ['HTML', 'HTML/CSS (' + all.filter(p => p.framework === 'HTML').length + ')'], ['SHARED', 'Đã chia sẻ (0)']].map(([value, label]) => <button type="button" key={value} className={filter === value ? 'is-active' : ''} onClick={() => setFilter(value)}>{label}</button>)}</div><select aria-label="Sắp xếp dự án" value={sort} onChange={e => setSort(e.target.value)}><option value="newest">Mới nhất</option><option value="oldest">Cũ nhất</option><option value="name">Tên A–Z</option></select></div>
+      <p className="db-local-notice">Dự án được lưu trong tài khoản của bạn · Mở lại thiết kế, phiên bản và lịch sử xuất bất cứ lúc nào.</p>
       {error && <p className="we-error" role="alert">{error}</p>}
-      {loading ? <p className="we-panel-empty">Đang tải dự án...</p> : visible.length ? <div className="db-grid">{visible.map(project => <ProjectCard key={project.id} project={project} onRename={target => setDialog({ type: 'rename', project: target })} onDelete={target => setDialog({ type: 'delete', project: target })} />)}<a className="db-new-card" href="/#/workspace?import=1"><Plus size={26} /><strong>Tạo dự án mới</strong><span>Nhập Figma URL hoặc dùng Bridge từ plugin</span></a></div> : <div className="db-empty"><FilePlus2 size={42} /><h2>{hasProjects ? 'Không tìm thấy dự án' : 'Bắt đầu với thiết kế đầu tiên'}</h2><p>{hasProjects ? 'Thử một từ khóa hoặc bộ lọc khác.' : loginRequired ? 'Đăng nhập để xem dự án của bạn.' : 'Bạn chưa có dự án nào được lưu.'}</p><a className="ly-button ly-button-primary" href="/#/workspace?import=1"><Plus size={16} />Import Figma</a></div>}
+      {loading ? <p className="we-panel-empty" role="status">Đang tải dự án…</p> : sorted.length ? <div className="db-grid">{sorted.map(project => <ProjectCard key={project.id} project={project} onAction={action} busy={busy} />)}<button className="db-new-card" type="button" disabled={busy} onClick={create}><Plus size={26} /><strong>Tạo dự án mới</strong><span>Nhập Figma URL hoặc dùng Bridge từ plugin</span></button></div> : <div className="db-empty"><FilePlus2 size={42} /><h2>{all.length ? 'Không tìm thấy dự án' : 'Bắt đầu với thiết kế đầu tiên'}</h2><p>{all.length ? 'Thử một từ khóa hoặc bộ lọc khác.' : 'Tạo dự án và import thiết kế Figma của bạn.'}</p><button className="ly-button ly-button-primary" type="button" disabled={busy} onClick={create}><Plus size={16} />Tạo dự án</button></div>}
+      {history && <section className="ly-form-notice" aria-label="Lịch sử xuất"><button className="we-icon" aria-label="Đóng lịch sử" onClick={() => setHistory(null)}><X size={18} /></button><h2>{'Lịch sử xuất · ' + history.name}</h2>{history.items.length ? <ul>{history.items.map(item => <li key={item.id}>{item.format} ZIP · {new Date(item.createdAt).toLocaleString('vi-VN')} · {item.byteSize.toLocaleString('vi-VN')} bytes{item.revisionId ? ' · ' + item.revisionId : ''}</li>)}</ul> : <p>Chưa có lần xuất nào.</p>}</section>}
     </section>
-    {dialog && <ProjectDialog key={`${dialog.type}-${dialog.project.id}`} dialog={dialog} onClose={() => setDialog(null)} onRename={rename} onDelete={remove} />}
   </main>
 }

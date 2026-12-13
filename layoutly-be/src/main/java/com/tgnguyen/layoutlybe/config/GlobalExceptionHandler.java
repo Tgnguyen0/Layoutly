@@ -1,11 +1,9 @@
 package com.tgnguyen.layoutlybe.config;
 
-import com.tgnguyen.layoutlybe.exception.ApiException;
 import com.tgnguyen.layoutlybe.exception.FigmaRateLimitException;
 import com.tgnguyen.layoutlybe.exception.PayloadTooLargeException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -16,6 +14,21 @@ import java.util.LinkedHashMap;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(com.tgnguyen.layoutlybe.service.AccountService.AccountException.class)
+    public ResponseEntity<?> accountError(com.tgnguyen.layoutlybe.service.AccountService.AccountException ex) {
+        return ResponseEntity.status(ex.status).body(Map.of("message", ex.getMessage()));
+    }
+
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<?> conflict(Exception ex) {
+        return ResponseEntity.status(409).body(Map.of("message", "Dữ liệu trùng lặp hoặc tham chiếu không hợp lệ."));
+    }
+
+    @ExceptionHandler(org.springframework.orm.ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<?> concurrentUpdate(Exception ex) {
+        return ResponseEntity.status(409).body(Map.of("message", "Dự án đã thay đổi. Vui lòng tải lại."));
+    }
 
     @ExceptionHandler(FigmaRateLimitException.class)
     public ResponseEntity<Map<String, Object>> handleRateLimit(FigmaRateLimitException ex) {
@@ -29,18 +42,6 @@ public class GlobalExceptionHandler {
         if (ex.getUpgradeUrl() != null) body.put("upgradeUrl", ex.getUpgradeUrl());
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                 .body(body);
-    }
-
-    @ExceptionHandler(ApiException.class)
-    public ResponseEntity<Map<String, String>> handleApi(ApiException ex) {
-        return ResponseEntity.status(ex.getStatus())
-                .body(Map.of("error", ex.getMessage()));
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<Map<String, String>> handleUnreadableBody(HttpMessageNotReadableException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(Map.of("error", "Dữ liệu gửi lên không hợp lệ."));
     }
 
     @ExceptionHandler(IllegalStateException.class)

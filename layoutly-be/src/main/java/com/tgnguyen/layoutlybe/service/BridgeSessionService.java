@@ -10,14 +10,13 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Ghep cap giua web (layoutly-fe) va Figma plugin thong qua mot ma ngan.
- * Web tao phien -> plugin nhap ma -> web dat lenh dong bo -> plugin poll lenh,
- * xuat thiet ke va gui /api/bridge/import kem ma -> web nhan snapshotId.
- * Trang thai chi nam trong bo nho (mat khi khoi dong lai backend).
+ * Pairs the web app (layoutly-fe) with the Figma plugin using a short code.
+ * Web creates session -> plugin enters code -> web requests sync -> plugin polls,
+ * exports design and posts /api/bridge/import with sessionCode -> web receives snapshotId.
  */
 @Service
 public class BridgeSessionService {
-    private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // bo ky tu de nham 0/O, 1/I
+    private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final int CODE_LENGTH = 6;
     private static final Duration SESSION_TTL = Duration.ofHours(2);
     private static final Duration PLUGIN_ONLINE_WINDOW = Duration.ofSeconds(8);
@@ -40,14 +39,12 @@ public class BridgeSessionService {
         return require(code).view();
     }
 
-    /** Web yeu cau plugin xuat lai thiet ke. scope: SELECTION hoac PAGE. */
     public SessionView requestSync(String code, String scope) {
         Session session = require(code);
         session.requestSync("PAGE".equalsIgnoreCase(scope) ? "PAGE" : "SELECTION");
         return session.view();
     }
 
-    /** Plugin poll: danh dau plugin dang online va lay lenh dang cho (neu co). */
     public Command poll(String code) {
         return require(code).poll();
     }
@@ -56,7 +53,6 @@ public class BridgeSessionService {
         require(code).attachSnapshot(snapshotId);
     }
 
-    /** Nem IllegalArgumentException neu ma khong ton tai hoac da het han. */
     public Session require(String code) {
         String normalized = normalize(code);
         Session session = sessions.get(normalized);
@@ -112,7 +108,7 @@ public class BridgeSessionService {
             this.pluginSeenAt = Instant.now();
             if (pendingScope == null) return null;
             Command command = new Command(commandId, pendingScope);
-            this.pendingScope = null; // giao toi da mot lan
+            this.pendingScope = null;
             return command;
         }
 
