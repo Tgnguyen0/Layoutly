@@ -258,9 +258,16 @@ public class ProjectWorkspaceService {
             DesignNode designIr = snapshots != null ? snapshots.requireSnapshot(snapshotId).getDesignIr() : readIr(snapshotId);
             DesignNode selected = findNode(designIr, stored.metadata().rootNodeId());
             designIr = DesignRootSelector.defaultPage(selected == null ? designIr : selected);
-            // Files/explorer can load before the preview; both must wait for the same durable assets.
-            AssetExportService.AssetBundle assets = snapshots != null
-                    ? snapshots.getAssets(snapshotId).block(java.time.Duration.ofMinutes(3)) : stored.assets();
+            // Files/explorer can load before the preview; degrade gracefully if Figma rate-limits /images.
+            AssetExportService.AssetBundle assets = stored.assets();
+            if (snapshots != null) {
+                try {
+                    AssetExportService.AssetBundle fetched = snapshots.getAssets(snapshotId).block(java.time.Duration.ofMinutes(3));
+                    if (fetched != null) assets = fetched;
+                } catch (Exception ignoredRateLimit) {
+                    // Keep cached/stored assets so workspace initialization never fails on Figma 429.
+                }
+            }
             if (assets == null) assets = new AssetExportService.AssetBundle(Map.of(), Map.of());
 
             Map<String, byte[]> fileMap;

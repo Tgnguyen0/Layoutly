@@ -33,7 +33,7 @@ public class SecurityConfig {
    .authorizeHttpRequests(auth->auth
     .dispatcherTypeMatchers(DispatcherType.ASYNC,DispatcherType.ERROR).permitAll()
     .requestMatchers("/api/auth/capabilities","/api/auth/csrf","/api/auth/me","/api/auth/register","/api/auth/login",
-      "/api/auth/forgot-password","/api/auth/reset-password","/api/bridge/status").permitAll()
+      "/api/auth/forgot-password","/api/auth/reset-password","/api/bridge/status","/api/bridge/sessions/*/poll").permitAll()
     .requestMatchers("/api/**").authenticated()
     .anyRequest().permitAll())
    .addFilterBefore(new SessionAuthenticationFilter(accounts),UsernamePasswordAuthenticationFilter.class).build();

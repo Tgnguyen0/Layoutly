@@ -116,7 +116,7 @@ public class SavedProjectService {
   for(ProjectEntity p:projects.findByOwnerIdAndSnapshotIdAndDeletedAtIsNull(owner,snapshotId)) {
    syncAssets(p,figma.requireSnapshot(snapshotId));
    ExportEntity e=new ExportEntity(); e.id=UUID.randomUUID(); e.projectId=p.id; e.snapshotId=snapshotId;
-   e.format="HTML".equalsIgnoreCase(format)?"HTML":"REACT"; e.revisionId=revisionId; e.byteSize=byteSize; e.createdAt=Instant.now();
+   e.format="HTML".equalsIgnoreCase(format)?"HTML":("REACT_NATIVE".equalsIgnoreCase(format)?"REACT_NATIVE":"REACT"); e.revisionId=revisionId; e.byteSize=byteSize; e.createdAt=Instant.now();
    exports.save(e);
   }
  }
@@ -125,11 +125,17 @@ public class SavedProjectService {
   if(input.name()!=null||creating) p.name=AccountService.text(input.name(),160,true,"Tên dự án");
   if(input.description()!=null) p.description=AccountService.text(input.description(),2000,false,"Mô tả");
   if(input.framework()!=null) {
-   if(!List.of("HTML","REACT").contains(input.framework())) throw new IllegalArgumentException("Framework không hợp lệ.");
+   if(!List.of("HTML","REACT","REACT_NATIVE").contains(input.framework())) throw new IllegalArgumentException("Framework không hợp lệ.");
    p.framework=input.framework();
   }
   if(input.snapshotId()!=null) {
-   requireSnapshot(p.ownerId,input.snapshotId()); figma.requireSnapshot(input.snapshotId()); p.snapshotId=input.snapshotId();
+   requireSnapshot(p.ownerId,input.snapshotId());
+   FigmaSnapshot snap=figma.requireSnapshot(input.snapshotId());
+   p.snapshotId=input.snapshotId();
+   if(input.framework()==null||"REACT".equals(input.framework())) {
+    var catalog=new DesignPlatformDetector().catalog(snap.getSnapshotId(),snap.getDesignIr());
+    if("MOBILE_APP".equals(catalog.detectedPlatform())) p.framework="REACT_NATIVE";
+   }
   }
   if(input.metadata()!=null) {
    if(mapper.valueToTree(input.metadata()).toString().length()>16000) throw new IllegalArgumentException("Metadata quá lớn.");

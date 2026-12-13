@@ -13,8 +13,16 @@ export default function useSnapshotWorkspace() {
     sessionStorage.setItem('layoutly_project_id', value.id)
   }
   const [tree, setTree] = useState(null)
+  const [screens, setScreens] = useState(null)
+  const [selectedScreenId, setSelectedScreenId] = useState(null)
+  const [platformMode, setPlatformMode] = useState('AUTO')
   const [code, setCode] = useState('')
   const [tab, setTab] = useState('HTML')
+  const [optEnabled, setOptEnabled] = useState(false)
+  const [optLevel, setOptLevel] = useState('STANDARD')
+  const [optResult, setOptResult] = useState(null)
+  const [optBusy, setOptBusy] = useState(false)
+  const [optViewMode, setOptViewMode] = useState('optimized')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
@@ -33,7 +41,8 @@ export default function useSnapshotWorkspace() {
 
   const accept = useCallback(data => {
     generation.current += 1
-    setSnapshot(data); setTree(null); setCode(''); setTab('HTML'); setVersion(value => value + 1)
+    setSnapshot(data); setTree(null); setScreens(null); setSelectedScreenId(null); setPlatformMode('AUTO')
+    setCode(''); setTab('HTML'); setOptResult(null); setVersion(value => value + 1)
     setAcceptedRevision(null); setViewRevision(null); setFiles([]); setSelectedFile(''); setComparisonDraft(null)
     sessionStorage.setItem('layoutly_snapshot_id', data.snapshotId)
   }, [])
@@ -90,6 +99,24 @@ export default function useSnapshotWorkspace() {
     if (!snapshot) return
     let active = true
     snapshotApi.tree(snapshot.snapshotId).then(response => { if (active) setTree(response.json) }).catch(caught => { if (active) setError(caught.message) })
+    if (snapshotApi.screens) {
+      snapshotApi.screens(snapshot.snapshotId)
+        .then(response => {
+          if (!active || !response?.json) return
+          setScreens(response.json)
+          if (response.json.defaultScreenId) setSelectedScreenId(current => current || response.json.defaultScreenId)
+          if (response.json.detectedPlatform === 'MOBILE_APP') {
+            setTab(current => current === 'HTML' ? 'REACT_NATIVE' : current)
+            const current = projectRef.current
+            if (current && current.framework === 'REACT' && projectApi.update) {
+              projectApi.update(current.id, { framework: 'REACT_NATIVE', version: current.version })
+                .then(updated => { if (active && updated?.project) rememberProject(updated.project) })
+                .catch(() => {})
+            }
+          }
+        })
+        .catch(() => {})
+    }
     return () => { active = false }
   }, [snapshot, version])
 
@@ -98,17 +125,23 @@ export default function useSnapshotWorkspace() {
     let active = true
     const requestId = ++codeRequest.current
     setCode('')
-    const source = viewRevision && tab !== 'JSON'
+    setOptResult(null)
+    const source = viewRevision && tab !== 'JSON' && tab !== 'REACT_NATIVE'
       ? (selectedFile || files.find(file => tab === 'CSS' ? file.endsWith('.css') : tab === 'HTML' ? file.endsWith('.html') : file === 'src/App.jsx') || files.find(file => /\.(jsx?|tsx?)$/.test(file)))
       : selectedFile
-    const loading = source && tab !== 'JSON' ? snapshotApi.aiFile(snapshot.snapshotId, source, viewRevision?.revisionId, viewRevision?.targetFramework || 'REACT')
-      : viewRevision && tab !== 'JSON' ? Promise.resolve({ raw: files.length ? 'Không có file phù hợp trong revision này.' : 'Đang tải files của revision…' })
-      : snapshotApi[tab === 'JSON' ? 'tree' : tab.toLowerCase()](snapshot.snapshotId)
+    const fetchTabCode = () => {
+      if (tab === 'JSON') return snapshotApi.tree(snapshot.snapshotId)
+      if (tab === 'REACT_NATIVE') return snapshotApi.reactNative(snapshot.snapshotId, selectedScreenId)
+      return snapshotApi[tab.toLowerCase()](snapshot.snapshotId, selectedScreenId)
+    }
+    const loading = source && tab !== 'JSON' && tab !== 'REACT_NATIVE' ? snapshotApi.aiFile(snapshot.snapshotId, source, viewRevision?.revisionId, viewRevision?.targetFramework || 'REACT')
+      : viewRevision && tab !== 'JSON' && tab !== 'REACT_NATIVE' ? Promise.resolve({ raw: files.length ? 'Không có file phù hợp trong revision này.' : 'Đang tải files của revision…' })
+      : fetchTabCode()
     loading
       .then(response => { if (active && requestId === codeRequest.current) setCode(tab === 'JSON' ? JSON.stringify(response.json, null, 2) : response.raw) })
       .catch(caught => { if (active) setError(caught.message) })
     return () => { active = false }
-  }, [snapshot, version, tab, viewRevision, selectedFile, files])
+  }, [snapshot, version, tab, viewRevision, selectedFile, files, selectedScreenId])
 
   async function operation(name, callback) {
     if (busy) return false
@@ -178,11 +211,34 @@ export default function useSnapshotWorkspace() {
     const success = await operation('fixture', () => snapshotApi.saveFixture(snapshot.snapshotId, name))
     if (success) setStatus('Backend đã lưu fixture.')
   }
+  async function runOptimization(overrideEnabled = optEnabled, overrideLevel = optLevel) {
+    if (!snapshot || tab === 'JSON' || !snapshotApi.optimize) return
+    setOptBusy(true); setError('')
+    try {
+      const response = await snapshotApi.optimize(snapshot.snapshotId, {
+        framework: tab,
+        level: overrideLevel,
+        nodeId: selectedScreenId,
+        enabled: overrideEnabled,
+      })
+      if (alive.current && response?.json) {
+        setOptResult(response.json)
+        setOptViewMode('optimized')
+      }
+    } catch (caught) {
+      if (alive.current) setError(caught.message)
+    } finally {
+      if (alive.current) setOptBusy(false)
+    }
+  }
+  const activeScreen = screens?.screens?.find(s => s.id === selectedScreenId) || screens?.screens?.[0] || null
+  const effectivePlatform = platformMode === 'AUTO' ? (activeScreen?.platform || screens?.detectedPlatform || 'DESKTOP_WEB') : platformMode
   const refreshCode = useCallback(() => setVersion(v => v + 1), [])
-  function changeTab(next) { setTab(next); setSelectedFile('') }
+  function changeTab(next) { setTab(next); setSelectedFile(''); setOptResult(null) }
+  function selectScreen(id) { setSelectedScreenId(id); setOptResult(null) }
   function showRevision(revision) { setSelectedFile(''); setViewRevision(revision); if (revision?.status === 'DRAFT') setComparisonDraft(revision); setVersion(v => v + 1) }
   function acceptRevision(revision) { setAcceptedRevision(revision); showRevision(revision) }
   function rejectRevisionView(revision) { if (viewRevision?.revisionId === revision.revisionId) showRevision(acceptedRevision); if (comparisonDraft?.revisionId === revision.revisionId) setComparisonDraft(null) }
   function selectFile(file) { setTab(file.endsWith('.css') ? 'CSS' : file.endsWith('.html') ? 'HTML' : 'REACT'); setSelectedFile(file) }
-  return { project, saveProject, snapshot, tree, code, tab, setTab: changeTab, busy, error, status, version, token, setToken, bridge, importDesign, openSnapshot, refresh, exportProject, validateToken, saveFixture, refreshCode, files, selectedFile, setSelectedFile: selectFile, acceptedRevision, viewRevision, setViewRevision: showRevision, acceptRevision, rejectRevisionView, comparisonDraft }
+  return { project, saveProject, snapshot, tree, screens, activeScreen, selectedScreenId, setSelectedScreenId: selectScreen, platformMode, setPlatformMode, effectivePlatform, code, tab, setTab: changeTab, optEnabled, setOptEnabled, optLevel, setOptLevel, optResult, optBusy, optViewMode, setOptViewMode, runOptimization, busy, error, status, version, token, setToken, bridge, importDesign, openSnapshot, refresh, exportProject, validateToken, saveFixture, refreshCode, files, selectedFile, setSelectedFile: selectFile, acceptedRevision, viewRevision, setViewRevision: showRevision, acceptRevision, rejectRevisionView, comparisonDraft }
 }

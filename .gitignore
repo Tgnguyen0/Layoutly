@@ -35,3 +35,5 @@ repos/
 .local-build/
 # Generated isolated preview runtime; rebuilt by frontend predev/prebuild.
 layoutly-fe/public/preview-runtime.js
+
+.local-postgres/

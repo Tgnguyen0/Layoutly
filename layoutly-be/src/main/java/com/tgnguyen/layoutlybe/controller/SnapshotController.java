@@ -1,12 +1,14 @@
 package com.tgnguyen.layoutlybe.controller;
 
 import com.tgnguyen.layoutlybe.dto.DesignStructureSummary;
+import com.tgnguyen.layoutlybe.dto.ScreenCatalogResponse;
 import com.tgnguyen.layoutlybe.dto.SnapshotResponse;
 import com.tgnguyen.layoutlybe.model.ir.DesignNode;
 import com.tgnguyen.layoutlybe.model.snapshot.FigmaSnapshot;
 import com.tgnguyen.layoutlybe.model.snapshot.ImportSource;
 import com.tgnguyen.layoutlybe.service.AssetExportService;
 import com.tgnguyen.layoutlybe.service.CssGeneratorService;
+import com.tgnguyen.layoutlybe.service.DesignPlatformDetector;
 import com.tgnguyen.layoutlybe.service.DesignStructureService;
 import com.tgnguyen.layoutlybe.service.DesignRootSelector;
 import com.tgnguyen.layoutlybe.service.FigmaSnapshotService;
@@ -14,6 +16,8 @@ import com.tgnguyen.layoutlybe.service.FixtureService;
 import com.tgnguyen.layoutlybe.service.HtmlGeneratorService;
 import com.tgnguyen.layoutlybe.service.HtmlProjectExportService;
 import com.tgnguyen.layoutlybe.service.ReactGeneratorService;
+import com.tgnguyen.layoutlybe.service.ReactNativeGeneratorService;
+import com.tgnguyen.layoutlybe.service.ReactNativeProjectExportService;
 import com.tgnguyen.layoutlybe.service.ReactProjectExportService;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -56,6 +60,21 @@ public class SnapshotController {
     private final HtmlProjectExportService htmlProjectExportService;
     private final ReactProjectExportService reactProjectExportService;
     private final FixtureService fixtureService;
+    private DesignPlatformDetector platformDetector = new DesignPlatformDetector();
+    private ReactNativeGeneratorService reactNativeGeneratorService = new ReactNativeGeneratorService();
+    private ReactNativeProjectExportService reactNativeProjectExportService = new ReactNativeProjectExportService(reactNativeGeneratorService);
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPlatformDetector(DesignPlatformDetector platformDetector) {
+        if (platformDetector != null) this.platformDetector = platformDetector;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setReactNativeServices(ReactNativeGeneratorService reactNativeGeneratorService,
+                                       ReactNativeProjectExportService reactNativeProjectExportService) {
+        if (reactNativeGeneratorService != null) this.reactNativeGeneratorService = reactNativeGeneratorService;
+        if (reactNativeProjectExportService != null) this.reactNativeProjectExportService = reactNativeProjectExportService;
+    }
 
     public SnapshotController(FigmaSnapshotService snapshotService,
                               DesignStructureService structureService,
@@ -118,33 +137,69 @@ public class SnapshotController {
         return structureService.analyze(selectedRoot(snapshotService.requireSnapshot(snapshotId)));
     }
 
+    @GetMapping("/snapshots/{snapshotId}/screens")
+    public ScreenCatalogResponse getScreens(@PathVariable String snapshotId) {
+        FigmaSnapshot snapshot = snapshotService.requireSnapshot(snapshotId);
+        return platformDetector.catalog(snapshotId, selectedRoot(snapshot));
+    }
+
+    public String getHtml(String snapshotId) {
+        return getHtml(snapshotId, null);
+    }
+
     @GetMapping(value = "/snapshots/{snapshotId}/html", produces = MediaType.TEXT_PLAIN_VALUE)
-    public String getHtml(@PathVariable String snapshotId) {
-        return htmlGeneratorService.generate(codeRoot(snapshotService.requireSnapshot(snapshotId)));
+    public String getHtml(@PathVariable String snapshotId,
+                          @RequestParam(required = false) String nodeId) {
+        return htmlGeneratorService.generate(codeRoot(snapshotService.requireSnapshot(snapshotId), nodeId));
+    }
+
+    public String getCss(String snapshotId) {
+        return getCss(snapshotId, null);
     }
 
     @GetMapping(value = "/snapshots/{snapshotId}/css", produces = "text/css")
-    public String getCss(@PathVariable String snapshotId) {
+    public String getCss(@PathVariable String snapshotId,
+                         @RequestParam(required = false) String nodeId) {
         FigmaSnapshot snapshot = snapshotService.requireSnapshot(snapshotId);
         return cssGeneratorService.generate(
-                codeRoot(snapshot),
+                codeRoot(snapshot, nodeId),
                 snapshotService.getLocalAssetUrls(snapshotId));
     }
 
+    public String getReact(String snapshotId) {
+        return getReact(snapshotId, null);
+    }
+
     @GetMapping(value = "/snapshots/{snapshotId}/react", produces = MediaType.TEXT_PLAIN_VALUE)
-    public String getReact(@PathVariable String snapshotId) {
-        return reactGeneratorService.generate(codeRoot(snapshotService.requireSnapshot(snapshotId)));
+    public String getReact(@PathVariable String snapshotId,
+                           @RequestParam(required = false) String nodeId) {
+        return reactGeneratorService.generate(codeRoot(snapshotService.requireSnapshot(snapshotId), nodeId));
+    }
+
+    @GetMapping(value = "/snapshots/{snapshotId}/react-native", produces = MediaType.TEXT_PLAIN_VALUE)
+    public String getReactNative(@PathVariable String snapshotId,
+                                 @RequestParam(required = false) String nodeId) {
+        FigmaSnapshot snapshot = snapshotService.requireSnapshot(snapshotId);
+        return reactNativeGeneratorService.generate(
+                codeRoot(snapshot, nodeId),
+                snapshotService.getLocalAssetUrls(snapshotId));
     }
 
     public Mono<String> getPreview(String snapshotId, double targetWidth) {
         return getPreview(snapshotId, targetWidth, null);
     }
 
+    public Mono<ResponseEntity<String>> previewResponse(String snapshotId, double targetWidth, String nodeId) {
+        return previewResponse(snapshotId, targetWidth, nodeId, null);
+    }
+
     @GetMapping(value = "/snapshots/{snapshotId}/preview", produces = MediaType.TEXT_HTML_VALUE)
     public Mono<ResponseEntity<String>> previewResponse(@PathVariable String snapshotId,
                                    @RequestParam(defaultValue = "1440") double targetWidth,
-                                   @RequestParam(required = false) String nodeId) {
-        return renderPreview(snapshotId, targetWidth, nodeId).map(document -> ResponseEntity.ok()
+                                   @RequestParam(required = false) String nodeId,
+                                   @RequestParam(required = false) String rootId) {
+        String effectiveNodeId = hasText(nodeId) ? nodeId : rootId;
+        return renderPreview(snapshotId, targetWidth, effectiveNodeId).map(document -> ResponseEntity.ok()
                 .header("Cache-Control", "no-store")
                 .header("Server-Timing", document.serverTiming())
                 .header("X-Layoutly-Root-Id", document.rootId())
@@ -171,6 +226,8 @@ public class SnapshotController {
         long assetsStarted = System.nanoTime();
         double selectMs = elapsedMs(started);
         return snapshotService.getPreviewImageUrls(snapshotId, previewRoot)
+                .onErrorResume(com.tgnguyen.layoutlybe.exception.FigmaRateLimitException.class,
+                        ex -> Mono.just(snapshotService.getLocalAssetUrls(snapshotId)))
                 .map(previewUrls -> {
                     double assetsMs = elapsedMs(assetsStarted);
                     long htmlStarted = System.nanoTime();
@@ -234,11 +291,14 @@ public class SnapshotController {
         FigmaSnapshot snapshot = snapshotService.requireSnapshot(snapshotId);
         DesignNode exportRoot = DesignRootSelector.defaultPage(selectedRoot(snapshot));
         return snapshotService.getAssets(snapshotId).publishOn(reactor.core.scheduler.Schedulers.boundedElastic()).map(assets -> {
+            boolean reactNative = "REACT_NATIVE".equalsIgnoreCase(format) || "RN".equalsIgnoreCase(format);
             boolean react = "REACT".equalsIgnoreCase(format);
-            byte[] content = react
+            byte[] content = reactNative
+                    ? reactNativeProjectExportService.export(exportRoot, assets)
+                    : react
                     ? reactProjectExportService.export(exportRoot, assets)
                     : htmlProjectExportService.export(exportRoot, assets, type);
-            String suffix = react ? "-react.zip" : "-html.zip";
+            String suffix = reactNative ? "-react-native.zip" : react ? "-react.zip" : "-html.zip";
             if (savedProjects != null) savedProjects.recordExport(owner, snapshotId, format, null, content.length);
             return ResponseEntity.ok()
                     .contentType(MediaType.parseMediaType("application/zip"))
@@ -289,8 +349,14 @@ public class SnapshotController {
         return selected == null ? snapshot.getDesignIr() : selected;
     }
 
-    private DesignNode codeRoot(FigmaSnapshot snapshot) {
+    private DesignNode codeRoot(FigmaSnapshot snapshot, String nodeId) {
         DesignNode root = selectedRoot(snapshot);
+        if (hasText(nodeId)) {
+            DesignNode requested = findNodeById(root, nodeId);
+            if (requested != null) {
+                return isContainer(requested) ? selectPreviewRoot(requested, 1440) : requested;
+            }
+        }
         return isContainer(root) ? selectPreviewRoot(root, 1440) : root;
     }
 

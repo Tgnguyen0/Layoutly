@@ -125,6 +125,10 @@ export async function downloadZipExport(token, fileKey, type = 'AUTO') {
   triggerDownload(blob, `${fileKey}-export.zip`)
 }
 
+function withNodeId(path, nodeId) {
+  return nodeId ? `${path}?nodeId=${encodeURIComponent(nodeId)}` : path
+}
+
 export const snapshotApi = {
   bridgeStatus: () => request('/bridge/status'),
   importFigma: (token, target) => request('/figma/import', {
@@ -139,9 +143,15 @@ export const snapshotApi = {
   get: (snapshotId) => request(`/snapshots/${snapshotId}`),
   tree: (snapshotId) => request(`/snapshots/${snapshotId}/tree`),
   structure: (snapshotId) => request(`/snapshots/${snapshotId}/structure`),
-  html: (snapshotId) => request(`/snapshots/${snapshotId}/html`),
-  css: (snapshotId) => request(`/snapshots/${snapshotId}/css`),
-  react: (snapshotId) => request(`/snapshots/${snapshotId}/react`),
+  screens: (snapshotId) => request(`/snapshots/${snapshotId}/screens`),
+  html: (snapshotId, nodeId) => request(withNodeId(`/snapshots/${snapshotId}/html`, nodeId)),
+  css: (snapshotId, nodeId) => request(withNodeId(`/snapshots/${snapshotId}/css`, nodeId)),
+  react: (snapshotId, nodeId) => request(withNodeId(`/snapshots/${snapshotId}/react`, nodeId)),
+  reactNative: (snapshotId, nodeId) => request(withNodeId(`/snapshots/${snapshotId}/react-native`, nodeId)),
+  optimize: (snapshotId, payload) => request(`/snapshots/${snapshotId}/optimize`, {
+    method: 'POST',
+    body: payload,
+  }),
   saveFixture: (snapshotId, caseName) => request(`/snapshots/${snapshotId}/fixture`, {
     method: 'POST',
     body: { caseName },
@@ -156,6 +166,12 @@ export const snapshotApi = {
   aiDiff: (snapshotId, revisionId, framework = 'REACT') => request(`/snapshots/${snapshotId}/ai/revisions/${revisionId}/diff?framework=${framework}`),
   aiAccept: (snapshotId, revisionId, framework = 'REACT') => request(`/snapshots/${snapshotId}/ai/revisions/${revisionId}/accept?framework=${framework}`, { method: 'POST' }),
   aiReject: (snapshotId, revisionId) => request(`/snapshots/${snapshotId}/ai/revisions/${revisionId}/reject`, { method: 'POST' }),
+}
+
+export const bridgeApi = {
+  createSession: () => request('/bridge/sessions', { method: 'POST' }),
+  getSession: (code) => request(`/bridge/sessions/${encodeURIComponent(code)}`),
+  sync: (code, scope) => request(`/bridge/sessions/${encodeURIComponent(code)}/sync`, { method: 'POST', body: { scope } }),
 }
 
 export function aiFilePath(snapshotId, path, revisionId, framework = 'REACT') {
