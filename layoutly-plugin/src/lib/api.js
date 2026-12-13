@@ -1,8 +1,5 @@
 export const API_ORIGIN = 'http://localhost:8080'
 const BASE = API_ORIGIN + '/api/figma'
-let bridgeConnectionCode = ''
-export function setBridgeConnectionCode(value) { bridgeConnectionCode = value.trim() }
-const bridgeHeaders = () => ({ 'X-Layoutly-Bridge-Token': bridgeConnectionCode })
 
 async function request(path, { token } = {}) {
   const headers = {}
@@ -71,7 +68,14 @@ async function readError(res) {
 
 const API = API_ORIGIN + '/api'
 
-export async function importSelection({ meta, json, assets, reference }) {
+// Ghép cặp với web: poll để báo plugin đang online và nhận lệnh đồng bộ (nếu có).
+export async function pollBridgeSession(code) {
+  const res = await fetch(`${API}/bridge/sessions/${encodeURIComponent(code)}/poll`)
+  if (!res.ok) throw await readError(res)
+  return (await res.json()).command // { id, scope } hoặc null
+}
+
+export async function importSelection({ meta, json, assets, reference }, sessionCode) {
   const metadata = {
     source: 'FIGMA_PLUGIN',
     ...meta,
@@ -84,14 +88,14 @@ export async function importSelection({ meta, json, assets, reference }) {
   if (reference) fd.append('referenceImage', new Blob([reference], { type: 'image/png' }), 'reference.png')
   for (const a of assets) fd.append('assets', new Blob([a.bytes], { type: 'image/png' }), a.fileName)
 
-  if (!bridgeConnectionCode) throw new Error('Tạo mã kết nối trong Layoutly → Import → Figma Bridge rồi dán vào plugin.')
-  const res = await fetch(`${API}/bridge/import`, { method: 'POST', headers: bridgeHeaders(), body: fd })
+  const query = sessionCode ? `?sessionCode=${encodeURIComponent(sessionCode)}` : ''
+  const res = await fetch(`${API}/bridge/import${query}`, { method: 'POST', body: fd })
   if (!res.ok) throw await readError(res)
   return res.json()
 }
 
 async function getText(path) {
-  const res = await fetch(API + path, { headers: bridgeHeaders() })
+  const res = await fetch(API + path)
   if (!res.ok) throw await readError(res)
   return res.text()
 }
@@ -117,7 +121,7 @@ export async function fetchSnapshotPreview(id) {
 
 export async function downloadSnapshotZip(id, type = 'AUTO', format = 'HTML') {
   const res = await fetch(
-    `${API}/snapshots/${id}/export?format=${encodeURIComponent(format)}&type=${encodeURIComponent(type)}`, { headers: bridgeHeaders() }
+    `${API}/snapshots/${id}/export?format=${encodeURIComponent(format)}&type=${encodeURIComponent(type)}`
   )
   if (!res.ok) throw await readError(res)
   const name = format === 'REACT' ? 'layoutly-react-export.zip' : 'layoutly-html-css-export.zip'

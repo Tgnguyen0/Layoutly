@@ -9,7 +9,8 @@
   "editorType": ["figma"],
   "ui": "dist/index.html",
   "networkAccess": {
-    "allowedDomains": ["none"],
-    "devAllowedDomains": ["http://localhost:8080"]
+    "allowedDomains": ["https://layoutly-be.onrender.com"],
+    "devAllowedDomains": ["http://localhost:8080"],
+    "reasoning": "Gửi dữ liệu thiết kế tới backend Layoutly để chuyển thành mã nguồn."
   }
 }
