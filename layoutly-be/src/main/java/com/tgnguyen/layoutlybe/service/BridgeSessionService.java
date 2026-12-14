@@ -7,6 +7,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -17,30 +19,33 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class BridgeSessionService {
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    private static final int CODE_LENGTH = 6;
+    private static final int CODE_LENGTH = 8;
     private static final Duration SESSION_TTL = Duration.ofHours(2);
     private static final Duration PLUGIN_ONLINE_WINDOW = Duration.ofSeconds(8);
 
     private final SecureRandom random = new SecureRandom();
     private final Map<String, Session> sessions = new ConcurrentHashMap<>();
 
-    public SessionView create() {
+    /** Header the Figma plugin sends to act for the account that created the pairing code. */
+    public static final String PAIR_HEADER = "X-Layoutly-Pair-Code";
+
+    public SessionView create(UUID owner) {
         purgeExpired();
         String code;
         Session session;
         do {
             code = randomCode();
-            session = new Session(code, Instant.now().plus(SESSION_TTL));
+            session = new Session(code, owner, Instant.now().plus(SESSION_TTL));
         } while (sessions.putIfAbsent(code, session) != null);
         return session.view();
     }
 
-    public SessionView get(String code) {
-        return require(code).view();
+    public SessionView get(String code, UUID owner) {
+        return requireOwned(code, owner).view();
     }
 
-    public SessionView requestSync(String code, String scope) {
-        Session session = require(code);
+    public SessionView requestSync(String code, String scope, UUID owner) {
+        Session session = requireOwned(code, owner);
         session.requestSync("PAGE".equalsIgnoreCase(scope) ? "PAGE" : "SELECTION");
         return session.view();
     }
@@ -53,12 +58,44 @@ public class BridgeSessionService {
         require(code).attachSnapshot(snapshotId);
     }
 
+    /** Account behind a live code, or null. */
+    public UUID ownerOf(String code) {
+        Session session = find(code);
+        return session == null ? null : session.owner;
+    }
+
+    /** True only for snapshots the plugin uploaded with this code. */
+    public boolean owns(String code, String snapshotId) {
+        Session session = find(code);
+        return session != null && session.snapshotIds.contains(snapshotId);
+    }
+
+    public void revoke(UUID owner) {
+        sessions.values().removeIf(session -> session.owner.equals(owner));
+    }
+
+    public Session requireOwned(String code, UUID owner) {
+        Session session = require(code);
+        if (!session.owner.equals(owner)) throw unknownCode();
+        return session;
+    }
+
     public Session require(String code) {
+        Session session = find(code);
+        if (session == null) throw unknownCode();
+        return session;
+    }
+
+    private static IllegalArgumentException unknownCode() {
+        return new IllegalArgumentException("Ma ket noi khong ton tai hoac da het han.");
+    }
+
+    private Session find(String code) {
         String normalized = normalize(code);
         Session session = sessions.get(normalized);
         if (session == null || session.expiresAt.isBefore(Instant.now())) {
             sessions.remove(normalized);
-            throw new IllegalArgumentException("Ma ket noi khong ton tai hoac da het han.");
+            return null;
         }
         return session;
     }
@@ -87,6 +124,8 @@ public class BridgeSessionService {
 
     public static final class Session {
         private final String code;
+        private final UUID owner;
+        private final Set<String> snapshotIds = ConcurrentHashMap.newKeySet();
         private final Instant expiresAt;
         private Instant pluginSeenAt;
         private String snapshotId;
@@ -94,8 +133,9 @@ public class BridgeSessionService {
         private String pendingScope;
         private int commandId;
 
-        private Session(String code, Instant expiresAt) {
+        private Session(String code, UUID owner, Instant expiresAt) {
             this.code = code;
+            this.owner = owner;
             this.expiresAt = expiresAt;
         }
 
@@ -113,6 +153,7 @@ public class BridgeSessionService {
         }
 
         private synchronized void attachSnapshot(String snapshotId) {
+            this.snapshotIds.add(snapshotId);
             this.snapshotId = snapshotId;
             this.snapshotAt = Instant.now();
             this.pluginSeenAt = this.snapshotAt;

@@ -181,3 +181,8 @@
 .we-opt-badge.is-ok { background: #dcfce7; color: #166534; }
 .we-opt-badge.is-warn { background: #fef3c7; color: #92400e; }
 .we-opt-summary { display: flex; flex-wrap: wrap; gap: 10px; padding: 6px 10px; background: #f0f9ff; border-bottom: 1px solid #bae6fd; font-size: 11.5px; color: #0c4a6e; }
+
+.we-account { position: relative; flex: none; }
+.we-account summary { list-style: none; cursor: pointer; }
+.we-account summary::-webkit-details-marker { display: none; }
+.we-account .db-card-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; min-width: 180px; }

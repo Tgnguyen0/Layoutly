@@ -1,6 +1,11 @@
 export const API_ORIGIN = 'http://localhost:8080'
 const BASE = API_ORIGIN + '/api/figma'
 
+// Pairing code from the web app; the backend uses it to identify the account.
+let pairCode = ''
+export function setPairCode(code) { pairCode = code }
+const pairHeaders = () => (pairCode ? { 'X-Layoutly-Pair-Code': pairCode } : {})
+
 async function request(path, { token } = {}) {
   const headers = {}
   if (token) headers['X-Figma-Token'] = token
@@ -89,13 +94,13 @@ export async function importSelection({ meta, json, assets, reference }, session
   for (const a of assets) fd.append('assets', new Blob([a.bytes], { type: 'image/png' }), a.fileName)
 
   const query = sessionCode ? `?sessionCode=${encodeURIComponent(sessionCode)}` : ''
-  const res = await fetch(`${API}/bridge/import${query}`, { method: 'POST', body: fd })
+  const res = await fetch(`${API}/bridge/import${query}`, { method: 'POST', body: fd, headers: pairHeaders() })
   if (!res.ok) throw await readError(res)
   return res.json()
 }
 
 async function getText(path) {
-  const res = await fetch(API + path)
+  const res = await fetch(API + path, { headers: pairHeaders() })
   if (!res.ok) throw await readError(res)
   return res.text()
 }
@@ -121,7 +126,8 @@ export async function fetchSnapshotPreview(id) {
 
 export async function downloadSnapshotZip(id, type = 'AUTO', format = 'HTML') {
   const res = await fetch(
-    `${API}/snapshots/${id}/export?format=${encodeURIComponent(format)}&type=${encodeURIComponent(type)}`
+    `${API}/snapshots/${id}/export?format=${encodeURIComponent(format)}&type=${encodeURIComponent(type)}`,
+    { headers: pairHeaders() }
   )
   if (!res.ok) throw await readError(res)
   const name = format === 'REACT' ? 'layoutly-react-export.zip' : 'layoutly-html-css-export.zip'

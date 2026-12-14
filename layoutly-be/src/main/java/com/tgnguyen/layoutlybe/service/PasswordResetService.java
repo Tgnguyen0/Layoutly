@@ -9,10 +9,17 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.*;
+import java.util.List;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.web.reactive.function.client.WebClient;
 import java.util.UUID;
 
 @Service
 public class PasswordResetService {
+ private static final Logger log=LoggerFactory.getLogger(PasswordResetService.class);
  private final UserRepository users;
  private final SessionRepository sessions;
  private final ResetTokenRepository tokens;
@@ -25,7 +32,11 @@ public class PasswordResetService {
   @Value("${layoutly.auth.public-url:http://localhost:5173}") String publicUrl,@Value("${layoutly.auth.email-from:}") String from) {
   this.users=users; this.sessions=sessions; this.tokens=tokens; this.mail=mail; this.enabled=enabled; this.publicUrl=publicUrl; this.from=from;
  }
- public boolean available() { return enabled&&!from.isBlank()&&mail.getIfAvailable()!=null; }
+ @Value("${layoutly.mail.resend-api-key:}") private String resendKey="";
+ @Value("${layoutly.mail.log-links:false}") private boolean logLinks;
+ public boolean available() {
+  return enabled&&(logLinks||(!from.isBlank()&&(!resendKey.isBlank()||mail.getIfAvailable()!=null)));
+ }
  @Transactional
  public void forgot(String email) {
   requireAvailable();
@@ -34,9 +45,21 @@ public class PasswordResetService {
   String token=AccountService.randomToken();
   ResetTokenEntity row=new ResetTokenEntity(); row.id=UUID.randomUUID(); row.userId=user.id;
   row.digest=AccountService.digest(token); row.expiresAt=Instant.now().plus(Duration.ofMinutes(30)); tokens.save(row);
-  SimpleMailMessage message=new SimpleMailMessage(); message.setTo(user.email); message.setFrom(from);
-  message.setSubject("Đặt lại mật khẩu Layoutly");
-  message.setText("Liên kết có hiệu lực trong 30 phút: "+publicUrl+"/#/reset-password?token="+token);
+  send(user.email,publicUrl+"/#/reset-password?token="+token);
+ }
+ /** Order: dev log, then Resend (HTTPS), then SMTP. */
+ private void send(String to,String link) {
+  if(logLinks) { log.info("[DEV] Password reset link: {}",link); return; }
+  String text="Liên kết có hiệu lực trong 30 phút: "+link;
+  if(!resendKey.isBlank()) {
+   WebClient.create("https://api.resend.com").post().uri("/emails").header(HttpHeaders.AUTHORIZATION,"Bearer "+resendKey)
+    .bodyValue(Map.of("from",from,"to",List.of(to),"subject","Đặt lại mật khẩu Layoutly","text",text))
+    .retrieve().toBodilessEntity()
+    .subscribe(ok->{},error->log.warn("Password reset email failed: {}",error.getMessage()));
+   return;
+  }
+  SimpleMailMessage message=new SimpleMailMessage(); message.setTo(to); message.setFrom(from);
+  message.setSubject("Đặt lại mật khẩu Layoutly"); message.setText(text);
   mail.getObject().send(message);
  }
  @Transactional

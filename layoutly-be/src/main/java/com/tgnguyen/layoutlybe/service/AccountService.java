@@ -70,6 +70,10 @@ public class AccountService {
   SessionEntity session=session(token,kind);
   return session==null?null:users.findById(session.userId).filter(u->u.deletedAt==null).map(AccountService::view).orElse(null);
  }
+ @Transactional(readOnly=true)
+ public User byId(UUID id) {
+  return id==null?null:users.findById(id).filter(u->u.deletedAt==null).map(AccountService::view).orElse(null);
+ }
  public User require(String token) {
   User user=current(token);
   if(user==null) throw error(HttpStatus.UNAUTHORIZED,"Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");

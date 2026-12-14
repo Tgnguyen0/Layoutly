@@ -1,10 +1,12 @@
 import { ChevronRight, Code2, Download, Eye, Layers, Monitor, Plus, SlidersHorizontal, Undo2, Redo2 } from 'lucide-react'
+import { initials, useAccount } from '../../contexts/AccountContext.jsx'
 
 export function ToolButton({ icon: Icon, label, active, ...props }) {
   return <button type="button" className={`we-icon ${active ? 'is-active' : ''}`} title={label} aria-label={label} {...props}><Icon size={16} /></button>
 }
 
 export default function WorkspaceToolbar({ workspace, width, setWidth, onImport, onLayers, onInspector, mode, codeOpen, onMode, exporting, setExporting }) {
+  const { user, logout } = useAccount()
   return <header className="we-toolbar">
     <a className="we-brand" href="/#/dashboard" title="Về dashboard" aria-label="Về dashboard"><span><Code2 size={18} /></span><strong>Layoutly</strong></a>
     <div className="we-breadcrumb"><a href="/#/dashboard">Projects</a><ChevronRight size={13} /><div className="we-project-title"><h1 title={workspace.project?.name || workspace.snapshot?.fileName}>{workspace.project?.name || workspace.snapshot?.fileName || 'Thiết kế mới'}</h1></div><ChevronRight size={12} /></div>
@@ -20,5 +22,9 @@ export default function WorkspaceToolbar({ workspace, width, setWidth, onImport,
     <ToolButton icon={Plus} label="Nhập thiết kế" onClick={onImport} />
     <button type="button" className="we-icon" aria-label="Lưu dự án" title="Lưu dự án" onClick={workspace.saveProject} disabled={!workspace.snapshot || Boolean(workspace.busy)}>Lưu</button>
     <button type="button" className="we-export" title="Xuất mã nguồn dự án" aria-label="Xuất dự án" disabled={!workspace.snapshot || Boolean(workspace.busy)} onClick={() => setExporting(!exporting)} aria-expanded={exporting}><Download size={16} /><span>Export</span></button>
+    {user && <details className="we-account">
+      <summary aria-label="Tài khoản" title={user.email}><span className="ac-avatar">{initials(user.displayName)}</span></summary>
+      <div className="db-card-menu"><a href="/#/account">Tài khoản của tôi</a><button type="button" onClick={() => logout().catch(error => window.alert(error.message))}>Đăng xuất</button></div>
+    </details>}
   </header>
 }
