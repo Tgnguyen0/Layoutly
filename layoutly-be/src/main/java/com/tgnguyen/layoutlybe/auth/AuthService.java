@@ -28,11 +28,15 @@ public class AuthService {
 
     static final Duration SHORT_SESSION = Duration.ofHours(24);
     static final Duration LONG_SESSION = Duration.ofDays(30);
+    /** Frontend gui SHA-256 hex (64 ky tu), khong bao gio gui mat khau tho. */
+    private static final Pattern CLIENT_HASH = Pattern.compile("^[0-9a-f]{64}$");
     private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
     private static final String BAD_CREDENTIALS = "Email hoặc mật khẩu không đúng.";
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    /** Ket qua dang nhap/dang ky: nguoi dung + token phien (chi dung de dat cookie). */
+    /**
+     * Ket qua dang nhap/dang ky: nguoi dung + token phien (chi dung de dat cookie).
+     */
     public record Issued(UserAccount user, String token, Duration ttl) {
     }
 
@@ -43,9 +47,9 @@ public class AuthService {
     private final String dummyHash;
 
     public AuthService(UserRepository users,
-                       SessionRepository sessions,
-                       LoginThrottle throttle,
-                       @Value("${layoutly.auth.bcrypt-strength:10}") int bcryptStrength) {
+            SessionRepository sessions,
+            LoginThrottle throttle,
+            @Value("${layoutly.auth.bcrypt-strength:10}") int bcryptStrength) {
         this.users = users;
         this.sessions = sessions;
         this.throttle = throttle;
@@ -64,15 +68,18 @@ public class AuthService {
         if (cleanEmail.isEmpty() || cleanEmail.length() > 254 || !EMAIL.matcher(cleanEmail).matches()) {
             throw bad("Email không hợp lệ.");
         }
-        if (password == null || password.length() < 12 || password.length() > 128) {
-            throw bad("Mật khẩu cần từ 12 đến 128 ký tự.");
+        if (password == null || !CLIENT_HASH.matcher(password).matches()) {
+            throw bad("Mật khẩu không hợp lệ.");
         }
-        if (!"1".equals(acceptedTermsVersion)) throw bad("Cần đồng ý với điều khoản để tạo tài khoản.");
-        if (users.existsByEmail(cleanEmail)) throw emailTaken();
+        if (!"1".equals(acceptedTermsVersion))
+            throw bad("Cần đồng ý với điều khoản để tạo tài khoản.");
+        if (users.existsByEmail(cleanEmail))
+            throw emailTaken();
 
         UserAccount user;
         try {
-            user = users.saveAndFlush(new UserAccount(cleanEmail, cleanName, encoder.encode(prehash(password)), acceptedTermsVersion));
+            user = users.saveAndFlush(
+                    new UserAccount(cleanEmail, cleanName, encoder.encode(prehash(password)), acceptedTermsVersion));
         } catch (DataIntegrityViolationException race) {
             throw emailTaken();
         }
@@ -83,7 +90,7 @@ public class AuthService {
     public Issued login(String email, String password, boolean remember, String clientIp) {
         String cleanEmail = normalizeEmail(email);
         if (cleanEmail.isEmpty() || cleanEmail.length() > 254 || password == null
-                || password.isEmpty() || password.length() > 128) {
+                || !CLIENT_HASH.matcher(password).matches()) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, BAD_CREDENTIALS);
         }
         String key = clientIp + "|" + cleanEmail;
@@ -104,12 +111,14 @@ public class AuthService {
 
     @Transactional
     public void logout(String token) {
-        if (token != null && !token.isBlank()) sessions.deleteByHash(sha256Hex(token));
+        if (token != null && !token.isBlank())
+            sessions.deleteByHash(sha256Hex(token));
     }
 
     @Transactional(readOnly = true)
     public Optional<UserAccount> findUser(String token) {
-        if (token == null || token.isBlank()) return Optional.empty();
+        if (token == null || token.isBlank())
+            return Optional.empty();
         return sessions.findActive(sha256Hex(token), Instant.now()).map(UserSession::getUser);
     }
 
@@ -120,9 +129,11 @@ public class AuthService {
 
     public static String extractToken(HttpServletRequest request) {
         Cookie[] cookies = request.getCookies();
-        if (cookies == null) return null;
+        if (cookies == null)
+            return null;
         for (Cookie cookie : cookies) {
-            if (SESSION_COOKIE.equals(cookie.getName())) return cookie.getValue();
+            if (SESSION_COOKIE.equals(cookie.getName()))
+                return cookie.getValue();
         }
         return null;
     }
@@ -136,7 +147,7 @@ public class AuthService {
         return new Issued(user, token, ttl);
     }
 
-    private static String normalizeEmail(String email) {
+    public static String normalizeEmail(String email) {
         return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
     }
 
@@ -148,12 +159,15 @@ public class AuthService {
         return new ApiException(HttpStatus.CONFLICT, "Email này đã được đăng ký.");
     }
 
-    /** SHA-256 truoc khi BCrypt: tranh gioi han 72 byte cua BCrypt (mat khau dai khong bi cat). */
-    private static String prehash(String password) {
+    /**
+     * SHA-256 truoc khi BCrypt: tranh gioi han 72 byte cua BCrypt (mat khau dai
+     * khong bi cat).
+     */
+    static String prehash(String password) {
         return Base64.getEncoder().encodeToString(digest(password));
     }
 
-    private static String sha256Hex(String value) {
+    public static String sha256Hex(String value) {
         return HexFormat.of().formatHex(digest(value));
     }
 
@@ -163,5 +177,15 @@ public class AuthService {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    @Transactional
+    public void setPassword(UserAccount user, String newPassword) {
+        if (newPassword == null || !CLIENT_HASH.matcher(newPassword).matches()) {
+            throw bad("Mật khẩu không hợp lệ.");
+        }
+        user.changePasswordHash(encoder.encode(prehash(newPassword)));
+        users.save(user);
+        sessions.deleteByUserId(user.getId()); // đăng xuất mọi thiết bị
     }
 }

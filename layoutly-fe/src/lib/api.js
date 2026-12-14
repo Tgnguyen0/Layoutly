@@ -142,6 +142,52 @@ export const bridgeApi = {
   sync: (code, scope) => request(`/bridge/sessions/${encodeURIComponent(code)}/sync`, { method: 'POST', body: { scope } }),
 }
 
+async function csrfHeaders(signal) {
+  const res = await fetch(`${BASE}/auth/csrf`, { credentials: 'same-origin', signal })
+  if (!res.ok) throw new Error('Không thể khởi tạo phiên bảo mật. Vui lòng thử lại.')
+  const csrf = await res.json()
+  if (csrf.headerName !== 'X-CSRF-TOKEN' || typeof csrf.token !== 'string' || !csrf.token) {
+    throw new Error('Phiên bảo mật không hợp lệ.')
+  }
+  return { [csrf.headerName]: csrf.token }
+}
+
+async function projectRequest(path = '', { method = 'GET', body, signal } = {}) {
+  const headers = {}
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (method !== 'GET') Object.assign(headers, await csrfHeaders(signal))
+  const res = await fetch(`${BASE}/projects${path}`, {
+    method,
+    headers,
+    credentials: 'same-origin',
+    signal,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  if (res.status === 204) return null
+  const text = await res.text()
+  let data = null
+  try { data = text ? JSON.parse(text) : null } catch { /* phản hồi không phải JSON */ }
+  if (!res.ok) {
+    const fallback = res.status === 401 ? 'Vui lòng đăng nhập.' : `Không thể hoàn tất yêu cầu (HTTP ${res.status}).`
+    const error = new Error(data?.error || data?.message || fallback)
+    error.status = res.status // để giao diện phân biệt 401 (chưa đăng nhập) với lỗi khác
+    throw error
+  }
+  return data
+}
+
+export const projectApi = {
+  list: (signal) => projectRequest('', { signal }),
+  get: (id, signal) => projectRequest(`/${encodeURIComponent(id)}`, { signal }),
+  create: ({ name, framework = 'REACT', snapshotId, files }, signal) =>
+    projectRequest('', { method: 'POST', body: { name, framework, snapshotId, files }, signal }),
+  rename: (id, name, signal) =>
+    projectRequest(`/${encodeURIComponent(id)}`, { method: 'PUT', body: { name }, signal }),
+  update: (id, { name, files, replaceFiles }, signal) =>
+    projectRequest(`/${encodeURIComponent(id)}`, { method: 'PUT', body: { name, files, replaceFiles }, signal }),
+  remove: (id, signal) => projectRequest(`/${encodeURIComponent(id)}`, { method: 'DELETE', signal }),
+}
+
 export async function downloadReactZipExport(token, fileKey) {
   const headers = {}
   if (token) headers['X-Figma-Token'] = token
