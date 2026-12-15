@@ -12,7 +12,7 @@ import {
   FolderIcon,
   LinkIcon,
 } from '@heroicons/react/24/outline'
-import { downloadSnapshotZip, fetchSnapshotPreview, importSelection, pollBridgeSession, snapshotApi, API_ORIGIN } from './lib/api.js'
+import { downloadSnapshotZip, fetchSnapshotPreview, importSelection, pollBridgeSession, setPairCode, snapshotApi, API_ORIGIN } from './lib/api.js'
 
 const VIEWPORTS = [
   { key: 'desktop', label: 'Desktop', width: 1440 },
@@ -190,7 +190,7 @@ export default function App() {
 
   // Tự đồng bộ khi mở plugin / đổi selection / đổi phạm vi
   useEffect(() => {
-    if (!selectionReady) return
+    if (!selectionReady || !pairedCode) return
     const timer = setTimeout(() => {
       const requestId = ++reqRef.current
       setSyncing(true)
@@ -198,7 +198,7 @@ export default function App() {
       parent.postMessage({ pluginMessage: { type: 'export', scope: effectiveScope, requestId } }, '*')
     }, 500)
     return () => clearTimeout(timer)
-  }, [selectionReady, syncKey, retry])
+  }, [selectionReady, syncKey, retry, pairedCode])
 
   useEffect(() => {
     async function onMessage(e) {
@@ -247,6 +247,7 @@ export default function App() {
       } catch (err) {
         if (stopped) return
         setError(errorMessage(err))
+        setPairCode('')
         setPairedCode('') // mã sai/hết hạn hoặc mất kết nối backend
       }
     }
@@ -261,6 +262,7 @@ export default function App() {
     if (!code) return
     setError('')
     lastCommandRef.current = 0
+    setPairCode(code)
     setPairedCode(code)
     setRetry((n) => n + 1) // đẩy ngay thiết kế hiện tại để web mở được luôn
     setStatus(`Đã ghép cặp với web (mã ${code}).`)
@@ -325,7 +327,7 @@ export default function App() {
           {pairedCode ? (
             <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-700">
               <span className="flex items-center gap-1.5"><LinkIcon className="h-4 w-4 text-emerald-600" /> Đang kết nối với web · mã <strong className="font-mono tracking-widest">{pairedCode}</strong></span>
-              <button type="button" onClick={() => { setPairedCode(''); setStatus('Đã ngắt kết nối với web.') }} className="rounded border border-slate-300 px-2 py-0.5 hover:bg-slate-50">Ngắt</button>
+              <button type="button" onClick={() => { setPairCode(''); setPairedCode(''); setStatus('Đã ngắt kết nối với web.') }} className="rounded border border-slate-300 px-2 py-0.5 hover:bg-slate-50">Ngắt</button>
             </div>
           ) : (
             <form onSubmit={connectToWeb} className="flex items-center gap-2">

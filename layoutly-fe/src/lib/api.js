@@ -2,11 +2,14 @@ const BASE = '/api'
 
 async function request(path, { token, method = 'GET', body } = {}) {
   const headers = {}
+  if (!['GET', 'HEAD'].includes(method)) Object.assign(headers, await csrfHeaders())
   if (token) headers['X-Figma-Token'] = token
   if (body) headers['Content-Type'] = 'application/json'
 
   const res = await fetch(BASE + path, {
     method,
+    credentials: 'same-origin',
+    cache: 'no-store',
     headers,
     body: body ? JSON.stringify(body) : undefined,
   })
@@ -23,6 +26,7 @@ async function request(path, { token, method = 'GET', body } = {}) {
     const message = parsed?.message || parsed?.error || text || `HTTP ${res.status}`
     const error = new Error(message)
     error.code = parsed?.code
+    error.status = res.status
     error.retryAfterSeconds = parsed?.retryAfterSeconds
     error.retryAt = parsed?.retryAt
     error.planTier = parsed?.planTier
@@ -32,6 +36,20 @@ async function request(path, { token, method = 'GET', body } = {}) {
   }
 
   return { raw: text, json: parsed, status: res.status }
+}
+
+export { request as apiRequest }
+let csrfFlight = null
+export async function csrfHeaders() {
+  // Concurrent first mutations must share one handshake while the browser receives JSESSIONID.
+  if (!csrfFlight) csrfFlight = (async () => {
+    const response = await fetch('/api/auth/csrf', { credentials: 'same-origin', cache: 'no-store' })
+    if (!response.ok) throw new Error('Không thể khởi tạo phiên bảo mật.')
+    const csrf = await response.json()
+    if (csrf.headerName !== 'X-CSRF-TOKEN' || !csrf.token) throw new Error('Phiên bảo mật không hợp lệ.')
+    return { 'X-CSRF-TOKEN': csrf.token }
+  })().finally(() => { csrfFlight = null })
+  return csrfFlight
 }
 
 export const figmaApi = {
@@ -54,7 +72,8 @@ export const figmaApi = {
 export async function exportFile(type, filename, content) {
   const res = await fetch(`${BASE}/export/${type}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', ...await csrfHeaders() },
     body: JSON.stringify({ filename, content }),
   })
   if (!res.ok) {
@@ -106,6 +125,10 @@ export async function downloadZipExport(token, fileKey, type = 'AUTO') {
   triggerDownload(blob, `${fileKey}-export.zip`)
 }
 
+function withNodeId(path, nodeId) {
+  return nodeId ? `${path}?nodeId=${encodeURIComponent(nodeId)}` : path
+}
+
 export const snapshotApi = {
   bridgeStatus: () => request('/bridge/status'),
   importFigma: (token, target) => request('/figma/import', {
@@ -120,14 +143,24 @@ export const snapshotApi = {
   get: (snapshotId) => request(`/snapshots/${snapshotId}`),
   tree: (snapshotId) => request(`/snapshots/${snapshotId}/tree`),
   structure: (snapshotId) => request(`/snapshots/${snapshotId}/structure`),
-  html: (snapshotId) => request(`/snapshots/${snapshotId}/html`),
-  css: (snapshotId) => request(`/snapshots/${snapshotId}/css`),
-  react: (snapshotId) => request(`/snapshots/${snapshotId}/react`),
+  screens: (snapshotId) => request(`/snapshots/${snapshotId}/screens`),
+  html: (snapshotId, nodeId) => request(withNodeId(`/snapshots/${snapshotId}/html`, nodeId)),
+  css: (snapshotId, nodeId) => request(withNodeId(`/snapshots/${snapshotId}/css`, nodeId)),
+  react: (snapshotId, nodeId) => request(withNodeId(`/snapshots/${snapshotId}/react`, nodeId)),
+  reactNative: (snapshotId, nodeId) => request(withNodeId(`/snapshots/${snapshotId}/react-native`, nodeId)),
+  optimize: (snapshotId, payload) => request(`/snapshots/${snapshotId}/optimize`, {
+    method: 'POST',
+    body: payload,
+  }),
   saveFixture: (snapshotId, caseName) => request(`/snapshots/${snapshotId}/fixture`, {
     method: 'POST',
     body: { caseName },
   }),
   aiStatus: (snapshotId) => request(`/snapshots/${snapshotId}/ai/status`),
+  aiConversation: (snapshotId) => request(`/snapshots/${snapshotId}/ai/conversation`),
+  aiAccepted: (snapshotId) => request(`/snapshots/${snapshotId}/ai/accepted`),
+  aiFiles: (snapshotId, revisionId, framework = 'REACT') => request(`/snapshots/${snapshotId}/ai/files?${new URLSearchParams({ ...(revisionId ? { revisionId } : {}), framework })}`),
+  aiFile: (snapshotId, path, revisionId, framework = 'REACT') => request(aiFilePath(snapshotId, path, revisionId, framework)),
   aiChat: (snapshotId, data) => request(`/snapshots/${snapshotId}/ai/chat`, { method: 'POST', body: data }),
   aiRevisions: (snapshotId) => request(`/snapshots/${snapshotId}/ai/revisions`),
   aiDiff: (snapshotId, revisionId, framework = 'REACT') => request(`/snapshots/${snapshotId}/ai/revisions/${revisionId}/diff?framework=${framework}`),
@@ -135,57 +168,14 @@ export const snapshotApi = {
   aiReject: (snapshotId, revisionId) => request(`/snapshots/${snapshotId}/ai/revisions/${revisionId}/reject`, { method: 'POST' }),
 }
 
-// Ghép cặp web <-> Figma plugin qua mã ngắn (backend làm trung gian)
 export const bridgeApi = {
   createSession: () => request('/bridge/sessions', { method: 'POST' }),
   getSession: (code) => request(`/bridge/sessions/${encodeURIComponent(code)}`),
   sync: (code, scope) => request(`/bridge/sessions/${encodeURIComponent(code)}/sync`, { method: 'POST', body: { scope } }),
 }
 
-async function csrfHeaders(signal) {
-  const res = await fetch(`${BASE}/auth/csrf`, { credentials: 'same-origin', signal })
-  if (!res.ok) throw new Error('Không thể khởi tạo phiên bảo mật. Vui lòng thử lại.')
-  const csrf = await res.json()
-  if (csrf.headerName !== 'X-CSRF-TOKEN' || typeof csrf.token !== 'string' || !csrf.token) {
-    throw new Error('Phiên bảo mật không hợp lệ.')
-  }
-  return { [csrf.headerName]: csrf.token }
-}
-
-async function projectRequest(path = '', { method = 'GET', body, signal } = {}) {
-  const headers = {}
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
-  if (method !== 'GET') Object.assign(headers, await csrfHeaders(signal))
-  const res = await fetch(`${BASE}/projects${path}`, {
-    method,
-    headers,
-    credentials: 'same-origin',
-    signal,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  })
-  if (res.status === 204) return null
-  const text = await res.text()
-  let data = null
-  try { data = text ? JSON.parse(text) : null } catch { /* phản hồi không phải JSON */ }
-  if (!res.ok) {
-    const fallback = res.status === 401 ? 'Vui lòng đăng nhập.' : `Không thể hoàn tất yêu cầu (HTTP ${res.status}).`
-    const error = new Error(data?.error || data?.message || fallback)
-    error.status = res.status // để giao diện phân biệt 401 (chưa đăng nhập) với lỗi khác
-    throw error
-  }
-  return data
-}
-
-export const projectApi = {
-  list: (signal) => projectRequest('', { signal }),
-  get: (id, signal) => projectRequest(`/${encodeURIComponent(id)}`, { signal }),
-  create: ({ name, framework = 'REACT', snapshotId, files }, signal) =>
-    projectRequest('', { method: 'POST', body: { name, framework, snapshotId, files }, signal }),
-  rename: (id, name, signal) =>
-    projectRequest(`/${encodeURIComponent(id)}`, { method: 'PUT', body: { name }, signal }),
-  update: (id, { name, files, replaceFiles }, signal) =>
-    projectRequest(`/${encodeURIComponent(id)}`, { method: 'PUT', body: { name, files, replaceFiles }, signal }),
-  remove: (id, signal) => projectRequest(`/${encodeURIComponent(id)}`, { method: 'DELETE', signal }),
+export function aiFilePath(snapshotId, path, revisionId, framework = 'REACT') {
+  return `/snapshots/${snapshotId}/ai/file?${new URLSearchParams({ path, framework, ...(revisionId ? { revisionId } : {}) })}`
 }
 
 export async function downloadReactZipExport(token, fileKey) {

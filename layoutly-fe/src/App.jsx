@@ -23,7 +23,9 @@ import {
 import { downloadSnapshotExport, snapshotApi } from './lib/api.js'
 import WorkspaceEditor from './pages/WorkspaceEditor.jsx'
 import { readRoute } from './lib/routes.js'
+import { dialogs } from './lib/dialogs.js'
 import PublicSite from './pages/PublicSite.jsx'
+import RequireAccount from './components/RequireAccount.jsx'
 
 const VIEWPORTS = [
   { key: 'desktop', label: 'Desktop', width: 1440 },
@@ -573,7 +575,8 @@ function WorkspaceApp() {
 
   async function handleRefresh() {
     if (!snapshot) return
-    if (!window.confirm('Refresh will replace the current snapshot and generated code. Continue?')) return
+    const confirmed = await dialogs.confirm({ title: 'Refresh snapshot?', message: 'Refresh will replace the current snapshot and generated code.', confirmLabel: 'Refresh', cancelLabel: 'Cancel' })
+    if (!confirmed) return
     setBusy('refresh')
     setError('')
     try {
@@ -608,7 +611,7 @@ function WorkspaceApp() {
   async function handleSaveFixture() {
     if (!snapshot) return
     const suggested = snapshot.fileName?.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'layout-case'
-    const caseName = window.prompt('Test case name, for example landing-horizontal', suggested)
+    const caseName = await dialogs.prompt({ title: 'Save test fixture', label: 'Test case name', hint: 'For example landing-horizontal', defaultValue: suggested, confirmLabel: 'Save fixture', cancelLabel: 'Cancel' })
     if (!caseName) return
     setBusy('fixture')
     setError('')
@@ -799,6 +802,6 @@ export default function App() {
     }
   }, [])
   const previewMatch = window.location.pathname.match(/^\/preview\/([^/]+)$/)
-  if (previewMatch) return <PreviewPage snapshotId={previewMatch[1]} />
-  return route === '/workspace' ? <WorkspaceEditor /> : route === '/workspace-legacy' ? <WorkspaceApp /> : <PublicSite route={route} />
+  if (previewMatch) return <RequireAccount><PreviewPage snapshotId={previewMatch[1]} /></RequireAccount>
+  return route === '/workspace' ? <RequireAccount><WorkspaceEditor /></RequireAccount> : route === '/workspace-legacy' ? <RequireAccount><WorkspaceApp /></RequireAccount> : <PublicSite route={route} />
 }

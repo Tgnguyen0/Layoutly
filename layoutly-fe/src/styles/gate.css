@@ -1,0 +1,58 @@
+/* Màn chắn đăng nhập: đang kiểm tra / lỗi kết nối / chưa đăng nhập. */
+.ly-gate { display: grid; place-items: center; padding: 32px 16px; }
+.ly-gate-inner { display: grid; justify-items: center; gap: 28px; width: min(420px, 100%); }
+
+.ly-gate-card {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  padding: 36px 32px 32px;
+  border: 1px solid var(--ly-border);
+  border-radius: 14px;
+  background: var(--ly-surface);
+  box-shadow: 0 14px 36px #1026380d, 0 1px 2px #1026380a;
+  text-align: center;
+}
+.ly-gate-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 18px;
+  border-radius: 12px;
+  background: #fff1cf;
+  color: var(--ly-primary);
+}
+.ly-gate-card.is-danger .ly-gate-icon { background: #fbeff0; color: var(--ly-danger); }
+.ly-gate-card h1 { font-size: 22px; line-height: 1.35; font-weight: 700; }
+.ly-gate-card p { max-width: 34ch; margin-top: 8px; color: var(--ly-muted); overflow-wrap: anywhere; }
+.ly-gate-actions { display: grid; gap: 10px; width: 100%; margin-top: 26px; }
+.ly-gate-actions .ly-button { width: 100%; }
+
+.ly-gate-checking {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  color: var(--ly-muted);
+  font-size: 13px;
+  opacity: 0;
+  transition: opacity .2s;
+}
+.ly-gate-checking.is-visible { opacity: 1; }
+.ly-spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--ly-border);
+  border-top-color: var(--ly-teal);
+  border-radius: 50%;
+  animation: ly-gate-rotate .8s linear infinite;
+}
+.ly-gate-spin { animation: ly-gate-rotate .9s linear infinite; }
+@keyframes ly-gate-rotate { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .ly-spinner, .ly-gate-spin { animation-duration: 2.4s; }
+  .ly-gate-checking { transition: none; }
+}
+@media (max-width: 480px) {
+  .ly-gate-card { padding: 28px 22px 24px; }
+}
