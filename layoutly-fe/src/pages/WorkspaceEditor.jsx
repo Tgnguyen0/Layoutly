@@ -30,9 +30,13 @@ export default function WorkspaceEditor() {
   const [importOpen, setImportOpen] = useState(() => new URLSearchParams(window.location.hash.split('?')[1]).get('import') === '1')
   const [exporting, setExporting] = useState(false)
   const [exportType, setExportType] = useState('AUTO')
+  const [preview, setPreview] = useState({ key: '', state: '' })
   const rows = useMemo(() => flattenNodes(workspace.tree), [workspace.tree])
   const nodeByAnchor = useMemo(() => new Map(rows.map(({ node }) => [nodeAnchor(node.id), node])), [rows])
   const selectedNode = rows.find(({ node }) => node.id === selected)?.node
+  // Trạng thái preview chỉ có hiệu lực cho đúng lần mở snapshot hiện tại (snapshotId + version).
+  const previewKey = workspace.snapshot ? `${workspace.snapshot.snapshotId}:${workspace.version}` : ''
+  const previewState = previewKey && preview.key === previewKey ? preview.state : 'loading'
 
   useEffect(() => {
     document.title = `${workspace.snapshot?.fileName || 'Workspace'} - Layoutly`
@@ -103,12 +107,11 @@ export default function WorkspaceEditor() {
     <main className={`we-body ${layersOpen ? '' : 'we-hide-layers'} we-mode-${mode}`}>
       {layersOpen && <LayersTree tree={workspace.tree} screens={workspace.screens} selected={selected} selectedPage={selectedPage || workspace.selectedScreenId} onSelect={setSelected} onSelectPage={id => { setSelectedPage(id); workspace.setSelectedScreenId?.(id); setSelected(id) }} onClose={() => setLayersOpen(false)} />}
       <div className={`we-center ${codeOpen ? '' : 'we-code-collapsed'}`}>
-        <PreviewCanvas snapshot={workspace.snapshot} version={workspace.version} width={width} setWidth={setWidth} zoom={zoom} setZoom={setZoom} selected={selected} selectedPage={selectedPage || workspace.selectedScreenId} nodeByAnchor={nodeByAnchor} onSelect={setSelected} revision={workspace.viewRevision} platform={workspace.effectivePlatform} />
+        <PreviewCanvas snapshot={workspace.snapshot} version={workspace.version} width={width} setWidth={setWidth} zoom={zoom} setZoom={setZoom} selected={selected} selectedPage={selectedPage || workspace.selectedScreenId} nodeByAnchor={nodeByAnchor} onSelect={setSelected} revision={workspace.viewRevision} platform={workspace.effectivePlatform} onPreviewState={(key, state) => setPreview({ key, state })} emptyAction={!workspace.busy && <button type="button" className="ly-button ly-button-primary" onClick={() => setImportOpen(true)}>Import Figma</button>} />
         {mode === 'properties' && <aside className="we-properties-drawer" aria-label="Node properties"><div className="we-drawer-heading"><strong>Properties</strong><button className="we-icon" title="Đóng properties" onClick={() => setMode('preview')}><X size={16} /></button></div><PropertiesPanel node={selectedNode} /></aside>}
         {codeOpen && <><div className="we-code-resizer" role="separator" aria-label="Thay đổi chiều cao code" aria-orientation="horizontal" tabIndex={0} onPointerDown={resize} onKeyDown={e => { if (['ArrowUp', 'ArrowDown'].includes(e.key)) { e.preventDefault(); setCodeHeight(h => Math.max(150, Math.min(window.innerHeight - 220, h + (e.key === 'ArrowUp' ? 20 : -20)))) } }} /><CodePanel workspace={workspace} onCollapse={() => { setCodeOpen(false); setMode('preview') }} /></>}
-        {!workspace.snapshot && !workspace.busy && <div className="we-import-action"><button type="button" className="ly-button ly-button-primary" onClick={() => setImportOpen(true)}>Import Figma</button></div>}
       </div>
     </main>
-    {importOpen && <ImportDialog workspace={workspace} onClose={() => setImportOpen(false)} />}
+    {importOpen && <ImportDialog workspace={workspace} previewState={previewState} onClose={() => setImportOpen(false)} />}
   </div>
 }

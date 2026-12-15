@@ -1,32 +1,37 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, Eye, EyeOff, Figma, X } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, Figma, Loader2, X } from 'lucide-react'
 import { bridgeApi } from '../../lib/api.js'
 
 const CODE_KEY = 'layoutly_bridge_code'
 
 // Hiện mã ghép cặp cho plugin, cho phép yêu cầu đồng bộ và tự mở snapshot khi plugin gửi lên.
-function BridgePairing({ workspace }) {
+function BridgePairing({ workspace, previewState }) {
   const [session, setSession] = useState(null)
   const [error, setError] = useState('')
   const [requested, setRequested] = useState('')
   const handled = useRef('')
   const latest = useRef(workspace)
   latest.current = workspace
+  // Mỗi dự án (thiết kế mới) có mã kết nối riêng, lưu theo projectId.
+  const projectKey = workspace.project?.id || new URLSearchParams(window.location.search).get('projectId') || ''
+  const storageKey = projectKey ? `${CODE_KEY}:${projectKey}` : CODE_KEY
+  const storageKeyRef = useRef(storageKey)
+  storageKeyRef.current = storageKey
 
   async function start(forceNew) {
     setError('')
     try {
       let stored = ''
-      try { stored = forceNew ? '' : sessionStorage.getItem(CODE_KEY) || '' } catch { /* bỏ qua */ }
+      try { stored = forceNew ? '' : sessionStorage.getItem(storageKeyRef.current) || '' } catch { /* bỏ qua */ }
       let view = null
       if (stored) view = (await bridgeApi.getSession(stored).catch(() => null))?.json
       if (!view) view = (await bridgeApi.createSession()).json
-      try { sessionStorage.setItem(CODE_KEY, view.code) } catch { /* bỏ qua */ }
+      try { sessionStorage.setItem(storageKeyRef.current, view.code) } catch { /* bỏ qua */ }
       handled.current = view.snapshotAt || ''
       setSession(view)
     } catch (caught) { setError(caught.message === 'Failed to fetch' ? 'Không kết nối được backend.' : caught.message) }
   }
-  useEffect(() => { start(false) }, [])
+  useEffect(() => { setSession(null); setRequested(''); start(false) }, [storageKey])
 
   useEffect(() => {
     if (!session?.code) return
@@ -56,6 +61,13 @@ function BridgePairing({ workspace }) {
   }
 
   const code = session?.code
+  // Chỉ cho đồng bộ cả page khi thiết kế đã mở xong và preview đã vẽ xong.
+  const designReady = Boolean(workspace.snapshot) && !workspace.busy && previewState === 'ready'
+  const waiting = Boolean(workspace.busy) || (Boolean(workspace.snapshot) && previewState === 'loading')
+  const waitHint = workspace.busy ? 'Đang mở thiết kế…'
+    : !workspace.snapshot ? 'Hãy đồng bộ frame đang chọn trước. Khi thiết kế đã hiện, nút “Đồng bộ cả page” sẽ mở.'
+    : previewState === 'error' ? 'Preview chưa dựng được nên chưa thể đồng bộ cả page. Hãy bấm Reload preview hoặc đồng bộ lại frame đang chọn.'
+    : 'Đang dựng preview…'
   return <div className="we-import-guide">
     <h3>Kết nối Figma</h3>
     <p className="we-bridge-state">{!code ? 'Đang tạo mã kết nối...' : session.pluginConnected ? 'Plugin đã kết nối' : 'Đang chờ plugin Layoutly kết nối'}</p>
@@ -67,14 +79,15 @@ function BridgePairing({ workspace }) {
     </ol>
     <div className="we-dialog-actions">
       <button type="button" className="ly-button ly-button-quiet" disabled={!session?.pluginConnected || Boolean(requested)} onClick={() => requestSync('SELECTION')}>Đồng bộ frame đang chọn</button>
-      <button type="button" className="ly-button ly-button-primary" disabled={!session?.pluginConnected || Boolean(requested)} onClick={() => requestSync('PAGE')}>{requested ? 'Đang chờ plugin...' : 'Đồng bộ cả page'}</button>
+      <button type="button" className="ly-button ly-button-primary" disabled={!session?.pluginConnected || !designReady || Boolean(requested)} onClick={() => requestSync('PAGE')}>{requested ? 'Đang chờ plugin...' : 'Đồng bộ cả page'}</button>
     </div>
+    {session?.pluginConnected && !designReady && <p className="we-muted we-wait-hint" role="status">{waiting && <Loader2 size={13} className="we-spin" aria-hidden="true" />}<span>{waitHint}</span></p>}
     {error && <p className="we-error" role="alert">{error}</p>}
     <p className="we-muted">Không cần personal access token. Mã có hiệu lực 2 giờ.</p>
   </div>
 }
 
-export default function ImportDialog({ workspace, onClose }) {
+export default function ImportDialog({ workspace, previewState, onClose }) {
   const [mode, setMode] = useState('BRIDGE')
   const [input, setInput] = useState('')
   const [snapshotId, setSnapshotId] = useState('')
@@ -91,7 +104,7 @@ export default function ImportDialog({ workspace, onClose }) {
   async function open(event) { event.preventDefault(); if (await workspace.openSnapshot(snapshotId)) onClose() }
   return <dialog className="we-dialog" ref={dialog} onCancel={event => { event.preventDefault(); close.current() }} aria-labelledby="import-title"><div className="we-dialog-heading"><Figma size={20} /><h2 id="import-title">Nhập thiết kế</h2><button type="button" className="we-icon" aria-label="Đóng nhập thiết kế" onClick={onClose}><X size={18} /></button></div>
     <div className="we-panel-tabs">{['BRIDGE', 'REST', 'SNAPSHOT'].map(value => <button type="button" key={value} className={mode === value ? 'is-active' : ''} onClick={() => setMode(value)}>{value === 'BRIDGE' ? 'Figma Bridge' : value === 'REST' ? 'Figma URL' : 'Snapshot ID'}</button>)}</div>
-    {mode === 'BRIDGE' ? <BridgePairing workspace={workspace} /> : mode === 'REST' ? <form onSubmit={submit}><label className="we-field">Figma URL hoặc File Key<input value={input} onChange={e => setInput(e.target.value)} placeholder="https://www.figma.com/design/..." required /></label><label className="we-field">Figma personal access token<div className="we-token-input"><input value={workspace.token} onChange={e => workspace.setToken(e.target.value)} type={showToken ? 'text' : 'password'} autoComplete="off" required /><button type="button" className="we-icon" aria-label={showToken ? 'Ẩn token' : 'Hiện token'} onClick={() => setShowToken(!showToken)}>{showToken ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label><div className="we-dialog-actions"><button type="button" className="ly-button ly-button-quiet" disabled={Boolean(workspace.busy)} onClick={workspace.validateToken}>Kiểm tra token</button><button className="ly-button ly-button-primary" disabled={Boolean(workspace.busy)} type="submit">Nhập thiết kế <ArrowRight size={15} /></button></div><p className="we-muted">Token chỉ được giữ trong bộ nhớ của phiên làm việc này.</p></form> : <form onSubmit={open}><label className="we-field">Snapshot ID<input value={snapshotId} onChange={e => setSnapshotId(e.target.value)} required autoComplete="off" /></label><button className="ly-button ly-button-primary" disabled={Boolean(workspace.busy)} type="submit">Mở snapshot</button></form>}
+    {mode === 'BRIDGE' ? <BridgePairing workspace={workspace} previewState={previewState} /> : mode === 'REST' ? <form onSubmit={submit}><label className="we-field">Figma URL hoặc File Key<input value={input} onChange={e => setInput(e.target.value)} placeholder="https://www.figma.com/design/..." required /></label><label className="we-field">Figma personal access token<div className="we-token-input"><input value={workspace.token} onChange={e => workspace.setToken(e.target.value)} type={showToken ? 'text' : 'password'} autoComplete="off" required /><button type="button" className="we-icon" aria-label={showToken ? 'Ẩn token' : 'Hiện token'} onClick={() => setShowToken(!showToken)}>{showToken ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label><div className="we-dialog-actions"><button type="button" className="ly-button ly-button-quiet" disabled={Boolean(workspace.busy)} onClick={workspace.validateToken}>Kiểm tra token</button><button className="ly-button ly-button-primary" disabled={Boolean(workspace.busy)} type="submit">Nhập thiết kế <ArrowRight size={15} /></button></div><p className="we-muted">Token chỉ được giữ trong bộ nhớ của phiên làm việc này.</p></form> : <form onSubmit={open}><label className="we-field">Snapshot ID<input value={snapshotId} onChange={e => setSnapshotId(e.target.value)} required autoComplete="off" /></label><button className="ly-button ly-button-primary" disabled={Boolean(workspace.busy)} type="submit">Mở snapshot</button></form>}
     {workspace.error && <p className="we-error" role="alert">{workspace.error}</p>}{workspace.status && <p className="we-status" role="status">{workspace.status}</p>}
   </dialog>
 }

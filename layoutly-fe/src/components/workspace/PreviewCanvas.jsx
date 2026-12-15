@@ -27,7 +27,7 @@ export function preparePreview(html, baseURL, nonce) {
   return '<!doctype html>' + document.documentElement.outerHTML
 }
 
-export default function PreviewCanvas({ snapshot, version, width, setWidth, zoom, setZoom, selected, selectedPage, nodeByAnchor, onSelect, revision, platform = 'DESKTOP_WEB' }) {
+export default function PreviewCanvas({ snapshot, version, width, setWidth, zoom, setZoom, selected, selectedPage, nodeByAnchor, onSelect, revision, platform = 'DESKTOP_WEB', onPreviewState, emptyAction }) {
   const host = useRef(null)
   const frame = useRef(null)
   const [availableWidth, setAvailableWidth] = useState(600)
@@ -82,7 +82,11 @@ export default function PreviewCanvas({ snapshot, version, width, setWidth, zoom
     })
     source.then(text => {
       if (!controller.signal.aborted) { setHtml(preparePreview(text, url.href, requestNonce)); setHtmlKey(sourceKey) }
-    }).catch(caught => { if (!controller.signal.aborted) setError(caught.message) })
+    }).catch(caught => {
+      if (controller.signal.aborted) return
+      setError(caught.message)
+      onPreviewState?.(`${snapshot.snapshotId}:${version}`, 'error')
+    })
     return () => controller.abort()
   }, [snapshot, effectiveWidth, version, revision, reload, selectedPage])
   useEffect(() => {
@@ -107,7 +111,7 @@ export default function PreviewCanvas({ snapshot, version, width, setWidth, zoom
     if (preset) setWidth?.(preset.width)
   }
 
-  const iframeNode = <iframe ref={frame} title="Snapshot preview" sandbox="allow-scripts" srcDoc={html} onLoad={syncFrame} style={{ width: effectiveWidth, height, transform: `scale(${scale})` }} />
+  const iframeNode = <iframe ref={frame} title="Snapshot preview" sandbox="allow-scripts" srcDoc={html} onLoad={() => { syncFrame(); onPreviewState?.(`${snapshot?.snapshotId}:${version}`, 'ready') }} style={{ width: effectiveWidth, height, transform: `scale(${scale})` }} />
 
   return <section className="we-canvas" ref={host} aria-label="Live Preview">
     <div className="we-canvas-tools">
@@ -147,6 +151,6 @@ export default function PreviewCanvas({ snapshot, version, width, setWidth, zoom
             </div>
           </div>
         : <div className="we-preview-frame" style={{ width: effectiveWidth * scale, height: height * scale }}>{iframeNode}</div>
-      : <p className="we-panel-empty">Đang tải preview...</p> : <div className="we-canvas-empty"><MousePointer2 size={28} /><h2>Thiết kế của bạn ở đây</h2><p>Chưa có snapshot được nhập.</p></div>}</div>
+      : <p className="we-panel-empty">Đang tải preview...</p> : <div className="we-canvas-empty"><MousePointer2 size={28} /><h2>Thiết kế của bạn ở đây</h2><p>Chưa có snapshot được nhập.</p>{emptyAction}</div>}</div>
   </section>
 }

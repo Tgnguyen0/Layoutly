@@ -195,3 +195,7 @@
   .db-empty h2 { font-size: 20px; }
   .we-export-menu { top: 116px; }
 }
+.we-wait-hint { display: flex; align-items: center; gap: 7px; }
+.we-wait-hint svg { flex: none; }
+.we-spin { animation: ly-spin .9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .we-spin { animation-duration: 2.4s; } }
