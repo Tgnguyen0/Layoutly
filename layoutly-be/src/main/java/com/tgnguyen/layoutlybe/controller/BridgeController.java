@@ -56,7 +56,7 @@ public class BridgeController {
             @RequestHeader(value = "X-Layoutly-Bridge-Token", required = false) String bridgeToken,
             @RequestParam(value = "sessionCode", required = false) String sessionCode) {
         boolean paired = sessionCode != null && !sessionCode.isBlank();
-        if (paired) sessionService.require(sessionCode);
+        if (paired) sessionService.requireOwned(sessionCode, com.tgnguyen.layoutlybe.security.CurrentUser.id());
         BridgeImportResponse result = bridgeImportService.importSnapshot(metadata, designJson, referenceImage, assets);
         if (paired) sessionService.attachSnapshot(sessionCode, result.snapshotId());
         if (savedProjects != null && snapshots != null) {
@@ -73,18 +73,19 @@ public class BridgeController {
 
     @PostMapping("/sessions")
     public BridgeSessionService.SessionView createSession() {
-        return sessionService.create();
+        return sessionService.create(com.tgnguyen.layoutlybe.security.CurrentUser.id());
     }
 
     @GetMapping("/sessions/{code}")
     public BridgeSessionService.SessionView getSession(@PathVariable String code) {
-        return sessionService.get(code);
+        return sessionService.get(code, com.tgnguyen.layoutlybe.security.CurrentUser.id());
     }
 
     @PostMapping(value = "/sessions/{code}/sync", consumes = MediaType.APPLICATION_JSON_VALUE)
     public BridgeSessionService.SessionView requestSync(@PathVariable String code,
                                                         @RequestBody(required = false) Map<String, String> body) {
-        return sessionService.requestSync(code, body == null ? null : body.get("scope"));
+        return sessionService.requestSync(code, body == null ? null : body.get("scope"),
+                com.tgnguyen.layoutlybe.security.CurrentUser.id());
     }
 
     @GetMapping("/sessions/{code}/poll")

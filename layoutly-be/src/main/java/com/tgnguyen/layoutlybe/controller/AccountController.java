@@ -19,6 +19,8 @@ import java.util.*;
 public class AccountController {
     @org.springframework.beans.factory.annotation.Autowired
     private com.tgnguyen.layoutlybe.service.PasswordResetService reset;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.tgnguyen.layoutlybe.service.BridgeSessionService pairing;
     private static final String COOKIE = "layoutly_session";
     private final AccountService accounts;
     private final boolean secureCookie;
@@ -109,6 +111,8 @@ public class AccountController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void logout(HttpServletRequest request, HttpServletResponse response) {
         checkCsrf(request);
+        var user = accounts.current(token(request));
+        if (pairing != null && user != null) pairing.revoke(java.util.UUID.fromString(user.id()));
         accounts.logout(token(request));
         clear(request, response);
     }

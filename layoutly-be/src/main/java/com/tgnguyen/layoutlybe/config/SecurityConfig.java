@@ -13,10 +13,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 @Configuration
 public class SecurityConfig {
- @Bean SecurityFilterChain security(HttpSecurity http,AccountService accounts,ObjectMapper mapper) throws Exception {
+ @Bean SecurityFilterChain security(HttpSecurity http,AccountService accounts,ObjectMapper mapper,
+   org.springframework.beans.factory.ObjectProvider<com.tgnguyen.layoutlybe.service.BridgeSessionService> pairing) throws Exception {
   return http.cors(cors->{})
    .csrf(csrf->csrf.ignoringRequestMatchers(request->(request.getContextPath()+"/api/bridge/import").equals(request.getRequestURI())
-       &&request.getHeader("X-Layoutly-Bridge-Token")!=null))
+       &&(request.getHeader("X-Layoutly-Bridge-Token")!=null||request.getHeader("X-Layoutly-Pair-Code")!=null)))
    .securityContext(context->context.requireExplicitSave(true))
    .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.NEVER))
    .requestCache(cache->cache.disable())
@@ -36,6 +37,6 @@ public class SecurityConfig {
       "/api/auth/forgot-password","/api/auth/reset-password","/api/bridge/status","/api/bridge/sessions/*/poll").permitAll()
     .requestMatchers("/api/**").authenticated()
     .anyRequest().permitAll())
-   .addFilterBefore(new SessionAuthenticationFilter(accounts),UsernamePasswordAuthenticationFilter.class).build();
+   .addFilterBefore(new SessionAuthenticationFilter(accounts,pairing.getIfAvailable()),UsernamePasswordAuthenticationFilter.class).build();
  }
 }

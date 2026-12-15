@@ -23,11 +23,11 @@ public class BridgeCorsConfig implements WebMvcConfigurer {
                 .allowedOrigins(java.util.stream.Stream.concat(java.util.Arrays.stream(allowedOrigins),
                         java.util.stream.Stream.of("http://localhost:5174", "http://127.0.0.1:5173", "http://127.0.0.1:5174")).distinct().toArray(String[]::new))
                 .allowedMethods("GET", "POST", "OPTIONS")
-                .allowedHeaders("Content-Type", "X-Layoutly-Bridge-Token", "X-CSRF-TOKEN", "X-Figma-Token");
+                .allowedHeaders("Content-Type", "X-Layoutly-Bridge-Token", "X-Layoutly-Pair-Code", "X-CSRF-TOKEN", "X-Figma-Token");
         registry.addMapping("/api/bridge/**")
                 .allowedOrigins(allowedOrigins)
                 .allowedMethods("GET", "POST", "OPTIONS")
-                .allowedHeaders("Content-Type", "X-Layoutly-Bridge-Token", "X-CSRF-TOKEN")
+                .allowedHeaders("Content-Type", "X-Layoutly-Bridge-Token", "X-Layoutly-Pair-Code", "X-CSRF-TOKEN")
                 .maxAge(3600);
     }
 }
