@@ -1,0 +1,82 @@
+/* Hộp thoại dùng chung (thay cho prompt/confirm). Tự chứa màu để chạy cả ngoài .public-app. */
+.ly-dialog {
+  --d-text: #102638;
+  --d-muted: #64748b;
+  --d-primary: #123b52;
+  --d-primary-hover: #1b4e66;
+  --d-border: #e5e9ea;
+  --d-danger: #a8323d;
+  --d-danger-hover: #8f2a34;
+  --d-focus: #148f94;
+  width: min(440px, calc(100% - 32px));
+  padding: 0;
+  border: 1px solid var(--d-border);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--d-text);
+  box-shadow: 0 24px 60px #10263833, 0 2px 6px #1026381a;
+  font: 14px/1.6 Inter, system-ui, sans-serif;
+  letter-spacing: 0;
+  animation: ly-dialog-in .16s ease-out;
+}
+.ly-dialog::backdrop { background: #10263873; animation: ly-dialog-fade .16s ease-out; }
+.ly-dialog *, .ly-dialog *::before, .ly-dialog *::after { box-sizing: border-box; }
+.ly-dialog-panel { margin: 0; padding: 24px; }
+.ly-dialog h2 { margin: 0; font-size: 17px; line-height: 1.35; font-weight: 650; }
+.ly-dialog-message { margin: 6px 0 0; color: var(--d-muted); overflow-wrap: anywhere; }
+
+.ly-dialog-field { display: grid; gap: 6px; margin-top: 16px; }
+.ly-dialog-field label { font-size: 12px; font-weight: 600; }
+.ly-dialog-field input, .ly-dialog-field textarea {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid #cfd8dc;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--d-text);
+  font: inherit;
+  transition: border-color .15s, box-shadow .15s;
+}
+.ly-dialog-field textarea { resize: vertical; min-height: 96px; }
+.ly-dialog-field input:focus, .ly-dialog-field textarea:focus {
+  outline: 0;
+  border-color: var(--d-focus);
+  box-shadow: 0 0 0 3px #148f9433;
+}
+.ly-dialog-field [aria-invalid="true"] { border-color: var(--d-danger); }
+.ly-dialog-field [aria-invalid="true"]:focus { box-shadow: 0 0 0 3px #a8323d26; }
+.ly-dialog-hint { color: var(--d-muted); font-size: 12px; }
+.ly-dialog-error { color: var(--d-danger); font-size: 12px; }
+
+.ly-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
+.ly-dialog-button {
+  min-height: 40px;
+  padding: 9px 16px;
+  border: 1px solid var(--d-border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--d-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.ly-dialog-button:hover { border-color: #b2c4cc; background: #f6f8f9; }
+.ly-dialog-button-primary { border-color: transparent; background: var(--d-primary); color: #fff; }
+.ly-dialog-button-primary:hover { border-color: transparent; background: var(--d-primary-hover); }
+.ly-dialog.is-danger .ly-dialog-button-primary { background: var(--d-danger); }
+.ly-dialog.is-danger .ly-dialog-button-primary:hover { background: var(--d-danger-hover); }
+.ly-dialog-button:focus-visible { outline: 3px solid #148f9470; outline-offset: 2px; }
+
+@keyframes ly-dialog-in { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes ly-dialog-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .ly-dialog, .ly-dialog::backdrop { animation: none; }
+}
+@media (max-width: 480px) {
+  .ly-dialog-panel { padding: 20px; }
+  .ly-dialog-actions { flex-direction: column-reverse; }
+  .ly-dialog-button { width: 100%; }
+}

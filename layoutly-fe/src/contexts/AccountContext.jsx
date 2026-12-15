@@ -8,6 +8,7 @@ export function AccountProvider({ children }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const generation = useRef(0)
+  const checked = useRef(false)
   const setUser = useCallback(value => {
     generation.current += 1
     commitUser(value)
@@ -16,7 +17,7 @@ export function AccountProvider({ children }) {
   }, [])
   const refresh = useCallback(async (signal) => {
     const request = ++generation.current
-    setLoading(true)
+    if (!checked.current) setLoading(true) // lần đầu mới hiện loading; refresh khi quay lại tab chạy nền
     setError('')
     try {
       const result = await accountApi.me(signal)
@@ -24,9 +25,9 @@ export function AccountProvider({ children }) {
     } catch (caught) {
       if (request === generation.current && caught.name !== 'AbortError') {
         if (caught.status === 401) commitUser(null)
-        setError(caught.message)
+        else setError(caught.message)
       }
-    } finally { if (request === generation.current && !signal?.aborted) setLoading(false) }
+    } finally { if (request === generation.current && !signal?.aborted) { checked.current = true; setLoading(false) } }
   }, [])
   useEffect(() => {
     const controller = new AbortController()

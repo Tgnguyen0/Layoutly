@@ -3,6 +3,7 @@ import { FilePlus2, Menu, Plus, Search, X } from 'lucide-react'
 import DashboardSidebar from '../components/dashboard/DashboardSidebar.jsx'
 import ProjectCard from '../components/dashboard/ProjectCard.jsx'
 import { projectApi } from '../lib/projects.js'
+import { dialogs } from '../lib/dialogs.js'
 import { initials, useAccount } from '../contexts/AccountContext.jsx'
 import '../styles/editor.css'
 
@@ -47,11 +48,12 @@ export default function DashboardPage() {
     return () => { document.removeEventListener('keydown', close); previous?.focus?.() }
   }, [drawer])
   async function create() {
-    const name = window.prompt('Tên dự án mới:', 'Thiết kế mới')
-    if (!name?.trim() || busy) return
+    if (busy) return
+    const name = await dialogs.prompt({ title: 'Dự án mới', label: 'Tên dự án', defaultValue: 'Thiết kế mới', confirmLabel: 'Tạo dự án', maxLength: 160 })
+    if (!name) return
     setBusy(true); setError('')
     try {
-      const { project } = await projectApi.create({ name: name.trim(), framework: 'REACT' })
+      const { project } = await projectApi.create({ name, framework: 'REACT' })
       window.location.href = '/?projectId=' + project.id + '#/workspace?import=1'
     } catch (caught) { setError(caught.message) } finally { setBusy(false) }
   }
@@ -59,16 +61,19 @@ export default function DashboardPage() {
     if (busy) return
     let body
     if (kind === 'rename') {
-      const name = window.prompt('Tên dự án:', project.name)
-      if (!name?.trim()) return
-      body = { name: name.trim(), version: project.version }
+      const name = await dialogs.prompt({ title: 'Đổi tên dự án', label: 'Tên dự án', defaultValue: project.name, confirmLabel: 'Lưu tên', maxLength: 160 })
+      if (!name) return
+      body = { name, version: project.version }
     }
     if (kind === 'edit') {
-      const description = window.prompt('Mô tả dự án:', project.description)
+      const description = await dialogs.prompt({ title: 'Sửa mô tả', label: 'Mô tả dự án', defaultValue: project.description ?? '', multiline: true, required: false, confirmLabel: 'Lưu mô tả', hint: 'Nhấn Ctrl + Enter để lưu nhanh.' })
       if (description === null) return
       body = { description, version: project.version }
     }
-    if (kind === 'delete' && !window.confirm('Xóa dự án “' + project.name + '” khỏi dashboard?')) return
+    if (kind === 'delete') {
+      const confirmed = await dialogs.confirm({ title: 'Xóa dự án?', message: 'Dự án “' + project.name + '” sẽ bị xóa khỏi dashboard.', confirmLabel: 'Xóa dự án', tone: 'danger' })
+      if (!confirmed) return
+    }
     setBusy(true); setError('')
     try {
       if (body) await projectApi.update(project.id, body)

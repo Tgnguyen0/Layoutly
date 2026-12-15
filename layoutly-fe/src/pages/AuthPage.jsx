@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, Info, Layers3, LoaderCircle, RefreshCw, ShieldCheck } from 'lucide-react'
 import Brand from '../components/public/Brand.jsx'
 import { useAccount } from '../contexts/AccountContext.jsx'
-import { accountCapabilities, submitAccountForm, UNAVAILABLE_ACCOUNTS, validateAccountForm } from '../lib/accounts.js'
+import { accountApi, accountCapabilities, submitAccountForm, UNAVAILABLE_ACCOUNTS, validateAccountForm } from '../lib/accounts.js'
 
 const texts = {
   login: { title: 'Chào mừng bạn trở lại.', subtitle: 'Tiếp tục hành trình từ thiết kế đến mã nguồn.', action: 'Đăng nhập' },
   register: { title: 'Bắt đầu với Layoutly.', subtitle: 'Một nơi dành cho thiết kế và những bước tiếp theo.', action: 'Tạo tài khoản' },
+  reset: { title: 'Đặt lại mật khẩu.', subtitle: 'Chọn một mật khẩu mới cho tài khoản của bạn.', action: 'Đặt lại mật khẩu' },
   forgot: { title: 'Quên mật khẩu?', subtitle: 'Nhập email gắn với tài khoản của bạn.', action: 'Gửi liên kết đặt lại' },
 }
 const emptyValues = { name: '', email: '', password: '', confirmPassword: '', remember: false, consent: false }
@@ -26,7 +27,12 @@ export default function AuthPage({ mode }) {
   const submission = useRef(null)
   const form = useRef(null)
   const content = texts[mode]
-  const enabled = capabilities[{ login: 'login', register: 'registration', forgot: 'passwordReset' }[mode]]
+  const enabled = capabilities[{ login: 'login', register: 'registration', forgot: 'passwordReset', reset: 'passwordReset' }[mode]]
+  const [token] = useState(() => mode === 'reset' ? new URLSearchParams(window.location.hash.split('?')[1] || '').get('token') || '' : '')
+  const [done, setDone] = useState(false)
+  const missingToken = mode === 'reset' && !token
+  // Drop the token from the address bar once it has been read.
+  useEffect(() => { if (mode === 'reset') window.history.replaceState(null, '', '/#/reset-password') }, [mode])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -48,14 +54,22 @@ export default function AuthPage({ mode }) {
     setErrors(current => ({ ...current, [name]: undefined }))
     setNotice(null)
   }
+  // The reset form has no email or consent: check only the two password fields.
+  function validate() {
+    if (mode !== 'reset') return validateAccountForm(mode, values)
+    const found = {}
+    if (values.password.length < 12 || values.password.length > 128) found.password = 'Mật khẩu cần từ 12 đến 128 ký tự.'
+    if (values.confirmPassword !== values.password) found.confirmPassword = 'Mật khẩu xác nhận không khớp.'
+    return found
+  }
   function validateField(name) {
-    const validation = validateAccountForm(mode, values)
+    const validation = validate()
     setErrors(current => ({ ...current, [name]: validation[name] }))
   }
   async function submit(event) {
     event.preventDefault()
-    if (busy || checking) return
-    const validation = validateAccountForm(mode, values)
+    if (busy || checking || missingToken) return
+    const validation = validate()
     setErrors(validation)
     if (Object.keys(validation).length) {
       form.current?.querySelector(`[name="${Object.keys(validation)[0]}"]`)?.focus()
@@ -68,6 +82,11 @@ export default function AuthPage({ mode }) {
     setBusy(true)
     setNotice(null)
     try {
+      if (mode === 'reset') {
+        await accountApi.resetPassword(token, values.password)
+        setUser(null); setDone(true)
+        return
+      }
       const result = await submitAccountForm(mode, values, capabilities, controller.signal)
       if (mode !== 'forgot' && !result?.user?.id) throw new Error('Phản hồi tài khoản không hợp lệ.')
       if (controller.signal.aborted) return
@@ -108,19 +127,20 @@ export default function AuthPage({ mode }) {
       </section>
 
       <section className="ly-auth-panel" aria-labelledby="auth-form-title">
-        {mode !== 'forgot' ? <nav className="ly-auth-tabs" aria-label="Tài khoản"><a href="/#/login" aria-current={mode === 'login' ? 'page' : undefined}>Đăng nhập</a><a href="/#/register" aria-current={mode === 'register' ? 'page' : undefined}>Đăng ký</a></nav>
+        {mode === 'login' || mode === 'register' ? <nav className="ly-auth-tabs" aria-label="Tài khoản"><a href="/#/login" aria-current={mode === 'login' ? 'page' : undefined}>Đăng nhập</a><a href="/#/register" aria-current={mode === 'register' ? 'page' : undefined}>Đăng ký</a></nav>
           : <a className="ly-text-link ly-back-link" href="/#/login">Quay lại đăng nhập</a>}
         <div className="ly-auth-heading"><h2 id="auth-form-title">{content.title}</h2><p>{content.subtitle}</p></div>
-        <form ref={form} onSubmit={submit} noValidate aria-busy={busy}>
+        {done ? <div className="ly-form-notice" role="status">Đã đặt lại mật khẩu. <a href="/#/login">Đăng nhập lại</a></div> : <form ref={form} onSubmit={submit} noValidate aria-busy={busy}>
           {mode === 'register' && field('name', 'Họ và tên', { autoComplete: 'name', placeholder: 'Tên của bạn' })}
-          {field('email', 'Email', { type: 'email', autoComplete: 'email', placeholder: 'example@domain.com' })}
-          {mode !== 'forgot' && field('password', 'Mật khẩu', { type: showPassword ? 'text' : 'password', autoComplete: mode === 'login' ? 'current-password' : 'new-password', placeholder: mode === 'register' ? 'Tối thiểu 12 ký tự' : 'Nhập mật khẩu', visible: showPassword, toggle: () => setShowPassword(x => !x) })}
-          {mode === 'register' && field('confirmPassword', 'Xác nhận mật khẩu', { type: showConfirmation ? 'text' : 'password', autoComplete: 'new-password', placeholder: 'Nhập lại mật khẩu', visible: showConfirmation, toggle: () => setShowConfirmation(x => !x) })}
+          {mode !== 'reset' && field('email', 'Email', { type: 'email', autoComplete: 'email', placeholder: 'example@domain.com' })}
+          {mode !== 'forgot' && field('password', mode === 'reset' ? 'Mật khẩu mới' : 'Mật khẩu', { type: showPassword ? 'text' : 'password', autoComplete: mode === 'login' ? 'current-password' : 'new-password', placeholder: mode === 'login' ? 'Nhập mật khẩu' : 'Tối thiểu 12 ký tự', visible: showPassword, toggle: () => setShowPassword(x => !x) })}
+          {(mode === 'register' || mode === 'reset') && field('confirmPassword', 'Xác nhận mật khẩu', { type: showConfirmation ? 'text' : 'password', autoComplete: 'new-password', placeholder: 'Nhập lại mật khẩu', visible: showConfirmation, toggle: () => setShowConfirmation(x => !x) })}
           {mode === 'login' && <div className="ly-form-options"><label className="ly-checkbox"><input name="remember" type="checkbox" checked={values.remember} onChange={e => update('remember', e.target.checked)} disabled={busy} />Ghi nhớ đăng nhập</label><a href="/#/forgot-password">Quên mật khẩu?</a></div>}
           {mode === 'register' && <div className="ly-consent"><label className="ly-checkbox"><input name="consent" type="checkbox" checked={values.consent} onChange={e => update('consent', e.target.checked)} disabled={busy} aria-invalid={Boolean(errors.consent)} aria-describedby={errors.consent ? 'consent-error' : undefined} /><span>Tôi đồng ý với <a href="/#/terms">điều khoản & dữ liệu</a>.</span></label>{errors.consent && <p className="ly-field-error" id="consent-error">{errors.consent}</p>}</div>}
+          {missingToken && <div className="ly-form-notice ly-notice-error" role="alert">Liên kết không hợp lệ. <a href="/#/forgot-password">Yêu cầu liên kết mới</a>.</div>}
           {notice && <div className={`ly-form-notice ${notice.error ? 'ly-notice-error' : ''}`} role={notice.error ? 'alert' : 'status'}>{notice.text}</div>}
-          <button className="ly-button ly-button-primary ly-submit" type="submit" disabled={busy || checking || !enabled}>{busy || checking ? <LoaderCircle size={17} className="ly-spinner" /> : null}{busy ? 'Đang xử lý…' : content.action}</button>
-        </form>
+          <button className="ly-button ly-button-primary ly-submit" type="submit" disabled={busy || checking || !enabled || missingToken}>{busy || checking ? <LoaderCircle size={17} className="ly-spinner" /> : null}{busy ? 'Đang xử lý…' : content.action}</button>
+        </form>}
         {!checking && !enabled && <div className="ly-availability" role="status"><Info size={18} /><div><strong>{capabilityError || (mode === 'forgot' ? 'Khôi phục mật khẩu qua email chưa khả dụng' : 'Dịch vụ tài khoản chưa khả dụng')}</strong><p>{mode === 'forgot' ? 'Chức năng gửi email khôi phục chưa được thiết lập. Nếu còn đăng nhập ở thiết bị khác, bạn có thể đổi mật khẩu trong mục Bảo mật.' : 'Kiểm tra backend rồi thử kết nối lại.'}</p></div><button type="button" className="ly-icon-button" title="Thử kết nối lại" aria-label="Thử kết nối lại" onClick={() => setAttempt(x => x + 1)}><RefreshCw size={16} /></button></div>}
         <p className="ly-auth-switch">{mode === 'login' ? <>Chưa có tài khoản? <a href="/#/register">Đăng ký ngay</a></> : <>Đã có tài khoản? <a href="/#/login">Đăng nhập</a></>}</p>
         <div className="ly-auth-security"><ShieldCheck size={15} /><span>Không lưu mật khẩu trên trình duyệt.</span></div>

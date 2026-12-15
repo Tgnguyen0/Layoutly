@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { downloadAiExport, downloadSnapshotExport, figmaApi, snapshotApi } from '../lib/api.js'
 import { parseDesignTarget } from '../lib/workspace.js'
 import { projectApi } from '../lib/projects.js'
+import { dialogs } from '../lib/dialogs.js'
 
 export default function useSnapshotWorkspace() {
   const [snapshot, setSnapshot] = useState(null)
@@ -177,7 +178,9 @@ export default function useSnapshotWorkspace() {
     return operation('open', async () => persistSnapshot((await snapshotApi.get(id.trim())).json))
   }
   async function refresh() {
-    if (!snapshot || !token.trim() || !window.confirm('Refresh sẽ thay thế snapshot và mã sinh ra. Tiếp tục?')) return
+    if (!snapshot || !token.trim()) return
+    const confirmed = await dialogs.confirm({ title: 'Refresh snapshot?', message: 'Refresh sẽ thay thế snapshot và mã sinh ra.', confirmLabel: 'Refresh' })
+    if (!confirmed) return
     await operation('refresh', async () => persistSnapshot((await snapshotApi.refresh(token.trim(), snapshot.snapshotId)).json))
   }
   async function saveProject() {
@@ -206,7 +209,7 @@ export default function useSnapshotWorkspace() {
   }
   async function saveFixture() {
     if (!snapshot) return
-    const name = window.prompt('Tên fixture (không ghi đè fixture đang có):')
+    const name = await dialogs.prompt({ title: 'Lưu fixture', label: 'Tên fixture', hint: 'Không ghi đè fixture đang có.', confirmLabel: 'Lưu fixture' })
     if (!name) return
     const success = await operation('fixture', () => snapshotApi.saveFixture(snapshot.snapshotId, name))
     if (success) setStatus('Backend đã lưu fixture.')

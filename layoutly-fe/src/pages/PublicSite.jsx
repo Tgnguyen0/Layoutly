@@ -12,13 +12,12 @@ import AuthPage from './AuthPage.jsx'
 import DashboardPage from './DashboardPage.jsx'
 import AccountPage from './AccountPage.jsx'
 import RequireAccount from '../components/RequireAccount.jsx'
-import ResetPasswordPage from './ResetPasswordPage.jsx'
 import '../styles/public.css'
 import '../styles/visual.css'
 import '../styles/accounts.css'
 import '../styles/landing.css'
 
-const authRoutes = { '/login': 'login', '/register': 'register', '/forgot-password': 'forgot' }
+const authRoutes = { '/login': 'login', '/register': 'register', '/forgot-password': 'forgot', '/reset-password': 'reset' }
 const titles = { '/': 'Layoutly - Figma to code', '/login': 'Đăng nhập - Layoutly', '/register': 'Đăng ký - Layoutly', '/forgot-password': 'Quên mật khẩu - Layoutly', '/terms': 'Điều khoản & dữ liệu - Layoutly', '/account': 'Tài khoản - Layoutly', '/settings': 'Bảo mật - Layoutly' }
 
 export default function PublicSite({ route }) {
@@ -28,7 +27,6 @@ export default function PublicSite({ route }) {
     if (route === '/' && /^#(work|grow|showcase|demo|faq|stay)$/.test(window.location.hash)) document.querySelector(window.location.hash)?.scrollIntoView()
     else window.scrollTo(0, 0)
   }, [route])
-  if (route === '/reset-password') return <div className="public-app"><ResetPasswordPage /></div>
   return <div className="public-app">
     <a className="ly-skip-link" href="#public-main">Bỏ qua điều hướng</a>
     {!authRoutes[route] && route !== '/dashboard' && !accountRoute && <PublicHeader route={route} />}
