@@ -39,7 +39,7 @@ describe('account contract gates', () => {
     expect(url).toBe('/api/auth/login')
     expect(options.credentials).toBe('same-origin')
     expect(options.headers['X-CSRF-TOKEN']).toBe('csrf-token')
-    expect(JSON.parse(options.body)).toEqual({ email: values.email, password: values.password, rememberMe: true })
+    expect(JSON.parse(options.body)).toEqual({ email: values.email, password: expect.stringMatching(/^[0-9a-f]{64}$/), rememberMe: true })
   })
   it('does not reflect untrusted backend error HTML', async () => {
     vi.stubGlobal('fetch', vi.fn()

@@ -1,3 +1,15 @@
+// Passwords are SHA-256 hashed before they leave the browser; the server hashes them again.
+// The server only sees the digest, so length rules must be checked here, on the raw password.
+async function sha256(text) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+const hashFields = async (body, ...names) => {
+  const copy = { ...body }
+  for (const name of names) if (copy[name]) copy[name] = await sha256(copy[name])
+  return copy
+}
+
 export const UNAVAILABLE_ACCOUNTS = Object.freeze({ login: false, registration: false, passwordReset: false })
 
 export async function accountCapabilities(signal) {
@@ -47,7 +59,7 @@ export async function submitAccountForm(mode, values, capabilities, signal) {
       : { email: values.email.trim(), password: values.password, rememberMe: values.remember };
   const response = await fetch(`/api/auth/${mode === 'forgot' ? 'forgot-password' : mode}`, {
     method: 'POST', credentials: 'same-origin', signal,
-    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf.token }, body: JSON.stringify(body),
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf.token }, body: JSON.stringify(await hashFields(body, 'password')),
   })
   if (!response.ok) {
     if (response.status === 401) throw new Error('Email hoặc mật khẩu không đúng.')
@@ -96,12 +108,12 @@ async function accountRequest(path, { method = 'GET', body, signal } = {}) {
 
 export const accountApi = {
   bridgeToken: () => accountRequest('/bridge-token', { method: 'POST' }),
-  resetPassword: (token, password) => accountRequest('/reset-password', { method: 'POST', body: { token, password } }),
+  resetPassword: async (token, password) => accountRequest('/reset-password', { method: 'POST', body: await hashFields({ token, password }, 'password') }),
   me: signal => accountRequest('/me', { signal }),
-  update: body => accountRequest('/profile', { method: 'PATCH', body }),
-  password: body => accountRequest('/password', { method: 'POST', body }),
+  update: async body => accountRequest('/profile', { method: 'PATCH', body: await hashFields(body, 'currentPassword') }),
+  password: async body => accountRequest('/password', { method: 'POST', body: await hashFields(body, 'currentPassword', 'newPassword') }),
   sessions: () => accountRequest('/sessions'),
   revokeOthers: () => accountRequest('/sessions/revoke-others', { method: 'POST' }),
   logout: () => accountRequest('/logout', { method: 'POST' }),
-  delete: currentPassword => accountRequest('/account', { method: 'DELETE', body: { currentPassword } }),
+  delete: async currentPassword => accountRequest('/account', { method: 'DELETE', body: await hashFields({ currentPassword }, 'currentPassword') }),
 }
