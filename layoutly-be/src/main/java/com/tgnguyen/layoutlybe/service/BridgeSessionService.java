@@ -13,8 +13,10 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Pairs the web app (layoutly-fe) with the Figma plugin using a short code.
- * Web creates session -> plugin enters code -> web requests sync -> plugin polls,
- * exports design and posts /api/bridge/import with sessionCode -> web receives snapshotId.
+ * Web creates session -> plugin enters code -> web requests sync -> plugin
+ * polls,
+ * exports design and posts /api/bridge/import with sessionCode -> web receives
+ * snapshotId.
  */
 @Service
 public class BridgeSessionService {
@@ -26,7 +28,10 @@ public class BridgeSessionService {
     private final SecureRandom random = new SecureRandom();
     private final Map<String, Session> sessions = new ConcurrentHashMap<>();
 
-    /** Header the Figma plugin sends to act for the account that created the pairing code. */
+    /**
+     * Header the Figma plugin sends to act for the account that created the pairing
+     * code.
+     */
     public static final String PAIR_HEADER = "X-Layoutly-Pair-Code";
 
     public SessionView create(UUID owner) {
@@ -76,13 +81,15 @@ public class BridgeSessionService {
 
     public Session requireOwned(String code, UUID owner) {
         Session session = require(code);
-        if (!session.owner.equals(owner)) throw unknownCode();
+        if (!session.owner.equals(owner))
+            throw unknownCode();
         return session;
     }
 
     public Session require(String code) {
         Session session = find(code);
-        if (session == null) throw unknownCode();
+        if (session == null)
+            throw unknownCode();
         return session;
     }
 
@@ -107,7 +114,8 @@ public class BridgeSessionService {
 
     private String randomCode() {
         StringBuilder builder = new StringBuilder(CODE_LENGTH);
-        for (int i = 0; i < CODE_LENGTH; i++) builder.append(ALPHABET.charAt(random.nextInt(ALPHABET.length())));
+        for (int i = 0; i < CODE_LENGTH; i++)
+            builder.append(ALPHABET.charAt(random.nextInt(ALPHABET.length())));
         return builder.toString();
     }
 
@@ -119,7 +127,7 @@ public class BridgeSessionService {
     }
 
     public record SessionView(String code, boolean pluginConnected, String snapshotId, Instant snapshotAt,
-                              String pendingScope, Instant expiresAt) {
+            String pendingScope, Instant expiresAt) {
     }
 
     public static final class Session {
@@ -146,7 +154,8 @@ public class BridgeSessionService {
 
         private synchronized Command poll() {
             this.pluginSeenAt = Instant.now();
-            if (pendingScope == null) return null;
+            if (pendingScope == null)
+                return null;
             Command command = new Command(commandId, pendingScope);
             this.pendingScope = null;
             return command;

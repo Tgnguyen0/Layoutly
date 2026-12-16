@@ -44,6 +44,13 @@ public class GlobalExceptionHandler {
                 .body(body);
     }
 
+    @ExceptionHandler(com.tgnguyen.layoutlybe.exception.SnapshotNotFoundException.class)
+    public ResponseEntity<Map<String, String>> handleSnapshotNotFound(
+            com.tgnguyen.layoutlybe.exception.SnapshotNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("code", "SNAPSHOT_NOT_FOUND", "error", ex.getMessage()));
+    }
+
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<Map<String, String>> handleMissingToken(IllegalStateException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)

@@ -56,9 +56,11 @@ public class BridgeController {
             @RequestHeader(value = "X-Layoutly-Bridge-Token", required = false) String bridgeToken,
             @RequestParam(value = "sessionCode", required = false) String sessionCode) {
         boolean paired = sessionCode != null && !sessionCode.isBlank();
-        if (paired) sessionService.requireOwned(sessionCode, com.tgnguyen.layoutlybe.security.CurrentUser.id());
+        if (paired)
+            sessionService.requireOwned(sessionCode, com.tgnguyen.layoutlybe.security.CurrentUser.id());
         BridgeImportResponse result = bridgeImportService.importSnapshot(metadata, designJson, referenceImage, assets);
-        if (paired) sessionService.attachSnapshot(sessionCode, result.snapshotId());
+        if (paired)
+            sessionService.attachSnapshot(sessionCode, result.snapshotId());
         if (savedProjects != null && snapshots != null) {
             var ownerId = com.tgnguyen.layoutlybe.security.CurrentUser.id();
             if (ownerId != null) {
@@ -83,7 +85,7 @@ public class BridgeController {
 
     @PostMapping(value = "/sessions/{code}/sync", consumes = MediaType.APPLICATION_JSON_VALUE)
     public BridgeSessionService.SessionView requestSync(@PathVariable String code,
-                                                        @RequestBody(required = false) Map<String, String> body) {
+            @RequestBody(required = false) Map<String, String> body) {
         return sessionService.requestSync(code, body == null ? null : body.get("scope"),
                 com.tgnguyen.layoutlybe.security.CurrentUser.id());
     }
