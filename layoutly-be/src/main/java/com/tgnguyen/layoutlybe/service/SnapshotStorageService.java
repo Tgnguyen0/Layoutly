@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tgnguyen.layoutlybe.model.snapshot.FigmaSnapshot;
 import com.tgnguyen.layoutlybe.model.snapshot.ImportSource;
 import com.tgnguyen.layoutlybe.model.snapshot.StoredSnapshotMetadata;
+import com.tgnguyen.layoutlybe.persistence.SnapshotFileEntity;
+import com.tgnguyen.layoutlybe.persistence.SnapshotFileRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -25,18 +27,30 @@ public class SnapshotStorageService {
     private static final String RAW_FILE = "figma-raw.json";
     private static final String IR_FILE = "design-ir.json";
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SnapshotStorageService.class);
+
     private final ObjectMapper objectMapper;
     private final Path snapshotRoot;
+    /** Ban sao ben vung trong PostgreSQL. null (unit test) = chi dung dia cuc bo. */
+    private final SnapshotFileRepository files;
+    private final Object hydrateLock = new Object();
+    private volatile boolean metadataHydrated;
 
     @Autowired
     public SnapshotStorageService(ObjectMapper objectMapper,
-                                  @Value("${layoutly.data.directory:layoutly-data}") String dataDirectory) {
-        this(objectMapper, Path.of(dataDirectory));
+                                  @Value("${layoutly.data.directory:layoutly-data}") String dataDirectory,
+                                  SnapshotFileRepository files) {
+        this(objectMapper, Path.of(dataDirectory), files);
     }
 
     public SnapshotStorageService(ObjectMapper objectMapper, Path dataDirectory) {
+        this(objectMapper, dataDirectory, null);
+    }
+
+    private SnapshotStorageService(ObjectMapper objectMapper, Path dataDirectory, SnapshotFileRepository files) {
         this.objectMapper = objectMapper.copy().findAndRegisterModules();
         this.snapshotRoot = dataDirectory.toAbsolutePath().normalize().resolve("snapshots");
+        this.files = files;
     }
 
     public synchronized void save(FigmaSnapshot snapshot, byte[] referenceImage) {
@@ -74,7 +88,11 @@ public class SnapshotStorageService {
             Path directory = snapshotDirectory(snapshotId);
             Path metadataFile = directory.resolve(METADATA_FILE);
             Path rawFile = directory.resolve(RAW_FILE);
-            if (!Files.isRegularFile(metadataFile) || !Files.isRegularFile(rawFile)) return Optional.empty();
+            if (!Files.isRegularFile(metadataFile) || !Files.isRegularFile(rawFile)) {
+                // Dia cuc bo bi xoa (vi du Render khoi dong lai): khoi phuc tu PostgreSQL.
+                restoreFromDb(snapshotId);
+                if (!Files.isRegularFile(metadataFile) || !Files.isRegularFile(rawFile)) return Optional.empty();
+            }
 
             StoredSnapshotMetadata metadata = objectMapper.readValue(
                     metadataFile.toFile(), StoredSnapshotMetadata.class);
@@ -97,7 +115,9 @@ public class SnapshotStorageService {
     }
 
     private Optional<String> findLatestRestSnapshotId(String fileKey, java.util.function.Predicate<StoredSnapshotMetadata> matchesRoot) {
-        if (fileKey == null || fileKey.isBlank() || !Files.isDirectory(snapshotRoot)) return Optional.empty();
+        if (fileKey == null || fileKey.isBlank()) return Optional.empty();
+        hydrateMetadataOnce();
+        if (!Files.isDirectory(snapshotRoot)) return Optional.empty();
         try (var directories = Files.list(snapshotRoot)) {
             return directories
                     .filter(Files::isDirectory)
@@ -114,25 +134,31 @@ public class SnapshotStorageService {
     }
 
     public boolean exists(String snapshotId) {
-        return Files.isRegularFile(snapshotDirectory(snapshotId).resolve(METADATA_FILE));
+        Path metadataFile = snapshotDirectory(snapshotId).resolve(METADATA_FILE);
+        if (Files.isRegularFile(metadataFile)) return true;
+        restoreFromDb(snapshotId);
+        return Files.isRegularFile(metadataFile);
     }
 
     public byte[] referenceImage(String snapshotId) {
         Path file = snapshotDirectory(snapshotId).resolve("reference.png");
+        if (!Files.isRegularFile(file)) restoreFromDb(snapshotId);
         try { return Files.isRegularFile(file) ? Files.readAllBytes(file) : null; }
         catch (java.io.IOException ex) { throw new IllegalStateException("Cannot copy reference image.", ex); }
     }
 
     /** Reuse only assets from the identical Figma file version, never a different design revision. */
     public Optional<AssetExportService.AssetBundle> findReusableAssets(String fileKey, String version, List<String> nodeIds) {
-        if (fileKey == null || version == null || version.isBlank() || "unknown".equals(version)
-                || !Files.isDirectory(snapshotRoot)) return Optional.empty();
+        if (fileKey == null || version == null || version.isBlank() || "unknown".equals(version)) return Optional.empty();
+        hydrateMetadataOnce();
+        if (!Files.isDirectory(snapshotRoot)) return Optional.empty();
         Map<String, String> paths = new LinkedHashMap<>();
         Map<String, byte[]> files = new LinkedHashMap<>();
         try (var directories = Files.list(snapshotRoot)) {
             directories.filter(Files::isDirectory).forEach(directory -> readMetadata(directory.resolve(METADATA_FILE))
                     .filter(m -> m.source() == ImportSource.FIGMA_REST && fileKey.equals(m.fileKey()) && version.equals(m.figmaVersion()))
                     .ifPresent(metadata -> {
+                        restoreFromDb(metadata.snapshotId());
                         AssetExportService.AssetBundle assets = loadAssets(directory, metadata);
                         if (assets == null) return;
                         assets.cssUrlByNodeId().forEach((id, path) -> {
@@ -227,7 +253,66 @@ public class SnapshotStorageService {
         writeBytes(destination, content.getBytes(StandardCharsets.UTF_8));
     }
 
+    /** Ghi ra dia cuc bo roi luu them ban sao ben vung vao PostgreSQL. */
     private void writeBytes(Path destination, byte[] content) throws Exception {
+        writeLocal(destination, content);
+        mirrorToDb(destination, content);
+    }
+
+    private void mirrorToDb(Path destination, byte[] content) {
+        if (files == null) return;
+        Path relative = snapshotRoot.relativize(destination.toAbsolutePath().normalize());
+        if (relative.getNameCount() < 2) return;
+        String snapshotId = relative.getName(0).toString();
+        String path = relative.subpath(1, relative.getNameCount()).toString().replace('\\', '/');
+        files.upsert(snapshotId + "|" + path, snapshotId, path, content);
+    }
+
+    /** Ghi lai moi file con thieu tren dia cua mot snapshot tu PostgreSQL. */
+    private boolean restoreFromDb(String snapshotId) {
+        if (files == null) return false;
+        try {
+            List<SnapshotFileEntity> rows = files.findBySnapshotId(snapshotId);
+            if (rows.isEmpty()) return false;
+            Path directory = snapshotDirectory(snapshotId);
+            for (SnapshotFileEntity row : rows) {
+                if (row.path == null || row.content == null || row.path.contains("..")) continue;
+                Path target = directory.resolve(row.path).normalize();
+                if (!target.startsWith(directory) || Files.isRegularFile(target)) continue;
+                writeLocal(target, row.content);
+            }
+            return true;
+        } catch (Exception exception) {
+            log.warn("Khong khoi phuc duoc snapshot {} tu PostgreSQL: {}", snapshotId, exception.getMessage());
+            return false;
+        }
+    }
+
+    /** Khoi phuc metadata.json (nho) cua moi snapshot mot lan, de cac ham quet thu muc thay lai snapshot cu. */
+    private void hydrateMetadataOnce() {
+        if (files == null || metadataHydrated) return;
+        synchronized (hydrateLock) {
+            if (metadataHydrated) return;
+            try {
+                for (String id : files.findSnapshotIdsByPath(METADATA_FILE)) {
+                    try {
+                        Path target = snapshotDirectory(id).resolve(METADATA_FILE);
+                        if (Files.isRegularFile(target)) continue;
+                        Optional<SnapshotFileEntity> row = files.findBySnapshotIdAndPath(id, METADATA_FILE);
+                        if (row.isPresent() && row.get().content != null) writeLocal(target, row.get().content);
+                    } catch (Exception skipOne) {
+                        log.warn("Bo qua metadata snapshot {}: {}", id, skipOne.getMessage());
+                    }
+                }
+                metadataHydrated = true;
+            } catch (Exception exception) {
+                // Neon co the dang thuc day; lan quet sau se thu lai.
+                log.warn("Khong doc duoc danh sach snapshot tu PostgreSQL: {}", exception.getMessage());
+            }
+        }
+    }
+
+    private void writeLocal(Path destination, byte[] content) throws Exception {
         Files.createDirectories(destination.getParent());
         Path temporary = destination.resolveSibling(destination.getFileName() + ".tmp");
         Files.write(temporary, content);

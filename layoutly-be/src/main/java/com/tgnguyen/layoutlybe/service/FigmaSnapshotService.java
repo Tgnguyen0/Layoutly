@@ -135,7 +135,8 @@ public class FigmaSnapshotService {
 
         FigmaSnapshot loaded = storageService.load(snapshotId)
                 .map(this::restoreSnapshot)
-                .orElseThrow(() -> new IllegalArgumentException("Khong tim thay snapshot: " + snapshotId));
+                .orElseThrow(() -> new com.tgnguyen.layoutlybe.exception.SnapshotNotFoundException(
+                        "Khong tim thay snapshot: " + snapshotId + ". Snapshot co the da bi xoa khi may chu khoi dong lai, hay import lai thiet ke tu Figma."));
         snapshotsById.put(snapshotId, loaded);
         if (loaded.getSource() == ImportSource.FIGMA_REST && hasText(loaded.getFileKey())) {
             rememberSnapshotKey(loaded);
