@@ -271,7 +271,7 @@ public class SnapshotController {
                                                   @PathVariable String fileName) {
         return snapshotService.getAssets(snapshotId).map(assets -> {
             byte[] content = assets.zipAssetByPath().get("assets/" + fileName);
-            if (content == null) throw new IllegalArgumentException("Khong tim thay snapshot asset: " + fileName);
+            if (content == null) throw new com.tgnguyen.layoutlybe.exception.SnapshotNotFoundException("Khong tim thay snapshot asset: " + fileName);
             MediaType contentType = MediaTypeFactory.getMediaType(fileName)
                     .orElse(MediaType.APPLICATION_OCTET_STREAM);
             return ResponseEntity.ok()
