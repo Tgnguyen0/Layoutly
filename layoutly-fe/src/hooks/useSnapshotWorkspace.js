@@ -196,7 +196,7 @@ export default function useSnapshotWorkspace() {
     if (!snapshot) return
     const success = await operation('export', async () => {
       if (!projectRef.current) await persistSnapshot(snapshot)
-      return acceptedRevision
+      return acceptedRevision && acceptedRevision.targetFramework === format
         ? downloadAiExport(snapshot.snapshotId, acceptedRevision.revisionId, acceptedRevision.targetFramework)
         : downloadSnapshotExport(snapshot.snapshotId, format, type)
     })

@@ -181,3 +181,41 @@
 .we-opt-badge.is-ok { background: #dcfce7; color: #166534; }
 .we-opt-badge.is-warn { background: #fef3c7; color: #92400e; }
 .we-opt-summary { display: flex; flex-wrap: wrap; gap: 10px; padding: 6px 10px; background: #f0f9ff; border-bottom: 1px solid #bae6fd; font-size: 11.5px; color: #0c4a6e; }
+
+/* Nút trong menu xuất */
+.we-export-menu .ly-button {
+  transition: transform 0.15s ease, box-shadow 0.15s ease,
+              background-color 0.15s ease, border-color 0.15s ease;
+}
+.we-export-menu .ly-button:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(59, 130, 246, 0.28);
+  filter: brightness(1.1);
+}
+.we-export-menu .ly-button:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+  box-shadow: none;
+}
+.we-export-menu .ly-button:disabled {
+  cursor: not-allowed;
+}
+
+/* Ô chọn HTML pages */
+.we-export-menu select {
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+.we-export-menu select:hover {
+  border-color: var(--ly-accent, #3b82f6);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.18);
+}
+.we-export-menu select:focus-visible {
+  outline: 2px solid var(--ly-accent, #3b82f6);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .we-export-menu .ly-button,
+  .we-export-menu select { transition: none; }
+  .we-export-menu .ly-button:hover:not(:disabled) { transform: none; }
+}
