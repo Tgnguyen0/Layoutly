@@ -108,23 +108,10 @@ export default function WorkspaceEditor() {
       {workspace.acceptedRevision && <p className="we-muted">Export accepted revision · {workspace.acceptedRevision.revisionId}</p>}
       <div className="we-export-field">
         <span className="we-export-label" id="we-export-type-label">HTML pages</span>
-        <div className="we-segmented" role="radiogroup" aria-labelledby="we-export-type-label">
-          {['AUTO', 'CANVAS', 'FRAME'].map(value => (
-            <button
-              type="button"
-              role="radio"
-              aria-checked={exportType === value}
-              key={value}
-              className={exportType === value ? 'is-active' : ''}
-              onClick={() => setExportType(value)}
-            >{value}</button>
-          ))}
-        </div>
       </div>
       <button className="ly-button ly-button-quiet" type="button" onClick={() => workspace.exportProject('HTML', exportType)} disabled={Boolean(workspace.busy) || Boolean(workspace.acceptedRevision && workspace.acceptedRevision.targetFramework !== 'HTML')}>HTML/CSS ZIP</button>
       <button className="ly-button ly-button-quiet" type="button" onClick={() => workspace.exportProject('REACT')} disabled={Boolean(workspace.busy) || Boolean(workspace.acceptedRevision && workspace.acceptedRevision.targetFramework !== 'REACT')}>React ZIP</button>
       <button className="ly-button ly-button-quiet" type="button" onClick={() => workspace.exportProject('REACT_NATIVE')} disabled={Boolean(workspace.busy)}>React Native (Expo) ZIP</button>
-      <button className="ly-button ly-button-quiet" type="button" onClick={workspace.saveFixture} disabled={Boolean(workspace.busy)}>Lưu test fixture</button>
     </section>}
     <main className={`we-body ${layersOpen ? '' : 'we-hide-layers'} we-mode-${mode}`}>
       {layersOpen && <LayersTree tree={workspace.tree} screens={workspace.screens} selected={selected} selectedPage={selectedPage || workspace.selectedScreenId} onSelect={setSelected} onSelectPage={id => { setSelectedPage(id); workspace.setSelectedScreenId?.(id); setSelected(id) }} onClose={() => setLayersOpen(false)} />}
