@@ -74,4 +74,8 @@ public class UINode {
     private Integer transitionDurationMs;
     private String transitionEasing;
     private String linkNavigation;
+
+    // Nhan dien component dung chung
+    private String componentId;
+    private String imageRef;
 }

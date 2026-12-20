@@ -35,4 +35,7 @@ public class DesignNode {
     TransitionSpec transition = TransitionSpec.none();
 
     String linkNavigation;
+
+    /** Figma main component id (chi co voi INSTANCE): cac INSTANCE cung componentId la cung mot component. */
+    String componentId;
 }

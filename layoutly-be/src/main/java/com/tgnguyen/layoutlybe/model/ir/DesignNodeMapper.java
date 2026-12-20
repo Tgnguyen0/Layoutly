@@ -64,6 +64,8 @@ public final class DesignNodeMapper {
                 .transitionEasing(transition.easing()) // Animation
                 .linkTargetId(node.getLinkTargetId())
                 .linkNavigation(node.getLinkNavigation())
+                .componentId(node.getComponentId())
+                .imageRef(style.getImageRef())
                 .build();
     }
 
@@ -112,6 +114,7 @@ public final class DesignNodeMapper {
                         .shadows(node.getShadows())
                         .clipsContent(node.getClipsContent())
                         .visible(node.getVisible())
+                        .imageRef(node.getImageRef())
                         .build())
                 .asset(new AssetSpec(node.isExportAsImage(), node.isExportAsImage() ? "RASTERIZED" : null,
                         node.getAssetRenderBounds()))
@@ -119,6 +122,7 @@ public final class DesignNodeMapper {
                 .transition(new TransitionSpec(node.getTransitionType(), node.getTransitionDurationMs(), node.getTransitionEasing()))
                 .linkTargetId(node.getLinkTargetId())
                 .linkNavigation(node.getLinkNavigation())
+                .componentId(node.getComponentId())
                 .children(children)
                 .build();
     }

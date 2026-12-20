@@ -198,8 +198,10 @@ export async function downloadReactZipExport(token, fileKey) {
   triggerDownload(blob, `${fileKey}-react.zip`)
 }
 
-export async function downloadSnapshotExport(snapshotId, format, type = 'AUTO') {
+/** frameIds rỗng = tải tất cả frame; có frameIds = chỉ xuất các frame đó. */
+export async function downloadSnapshotExport(snapshotId, format, type = 'AUTO', frameIds = []) {
   const query = new URLSearchParams({ format, type })
+  for (const id of frameIds || []) query.append('frameIds', id)
   const res = await fetch(`${BASE}/snapshots/${snapshotId}/export?${query}`)
   if (!res.ok) {
     const text = await res.text()

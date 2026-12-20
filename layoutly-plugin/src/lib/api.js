@@ -1,4 +1,4 @@
-export const API_ORIGIN = 'https://layoutly-be.onrender.com'
+export const API_ORIGIN = 'http://localhost:8080'
 const BASE = API_ORIGIN + '/api/figma'
 
 // Pairing code from the web app; the backend uses it to identify the account.

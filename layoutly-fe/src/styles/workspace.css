@@ -219,3 +219,29 @@
   .we-export-menu select { transition: none; }
   .we-export-menu .ly-button:hover:not(:disabled) { transform: none; }
 }
+
+/* Chọn frame để xuất: không tick = tải tất cả */
+.we-export-bar, .we-export-scope { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: #64748b; }
+.we-export-bar { padding: 8px 18px 6px; }
+.we-export-bar button, .we-export-scope button { background: none; border: 0; padding: 0; font-size: 11px; font-weight: 600; color: #b97f00; cursor: pointer; white-space: nowrap; }
+.we-export-bar button:hover, .we-export-scope button:hover { text-decoration: underline; }
+.we-export-scope { padding: 8px 10px; background: #faf8f3; border-radius: 6px; flex-wrap: wrap; }
+.we-page-row { display: flex; align-items: center; gap: 4px; }
+.we-page-row > button { flex: 1; min-width: 0; width: auto !important; }
+.we-export-check { flex: 0 0 auto; width: 15px; height: 15px; margin: 0 2px 2px 4px; accent-color: #efa800; cursor: pointer; }
+
+/* Component dùng chung do BE tách (src/components/*.jsx) */
+.we-shared-components { border-bottom:1px solid #eeefeb; }
+.we-shared-components button.is-active { background:#fff4d6; font-weight:600; }
+.we-shared-components button > span { display:flex; flex-direction:column; gap:1px; }
+.we-shared-components button small { font-size:10px; color:#6e8090; font-weight:400; overflow:hidden; text-overflow:ellipsis; }
+
+/* Tiêu đề section component bấm để đóng/mở */
+.we-component-list { padding:4px 10px; }
+.we-component-list .we-section-toggle { display:flex; align-items:center; gap:8px; width:100%; padding:8px 6px; font-size:12px; font-weight:500; color:#52657c; background:transparent; border:0; border-radius:6px; text-align:left; }
+.we-component-list .we-section-toggle:hover { background:#fff4d6; }
+.we-component-list .we-section-toggle > svg { flex-shrink:0; }
+.we-component-items { max-height:220px; overflow:auto; padding-bottom:6px; }
+.we-pages-toggle { margin:4px 10px 0; width:calc(100% - 20px); display:flex; align-items:center; gap:8px; padding:8px 6px; font-size:12px; font-weight:500; color:#52657c; background:transparent; border:0; border-radius:6px; text-align:left; }
+.we-pages-toggle:hover { background:#fff4d6; }
+.we-pages-toggle > svg { flex-shrink:0; }
