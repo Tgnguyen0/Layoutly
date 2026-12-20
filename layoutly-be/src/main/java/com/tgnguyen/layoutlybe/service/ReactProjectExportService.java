@@ -41,9 +41,13 @@ public class ReactProjectExportService {
 
     public Map<String, byte[]> buildProject(DesignNode root, AssetExportService.AssetBundle assets) {
         Map<String, byte[]> files = new LinkedHashMap<>();
-        List<ReactGeneratorService.GeneratedPage> pages = reactGeneratorService.generatePages(root);
+        ReactGeneratorService.GeneratedProject project = reactGeneratorService.generateProject(root);
+        List<ReactGeneratorService.GeneratedPage> pages = project.pages();
         for (ReactGeneratorService.GeneratedPage page : pages) {
             putText(files, "src/pages/" + page.fileName(), page.source());
+        }
+        for (ReactGeneratorService.GeneratedComponent component : project.components()) {
+            putText(files, "src/components/" + component.fileName(), component.source());
         }
 
         Map<String, String> reactAssetPaths = new LinkedHashMap<>();

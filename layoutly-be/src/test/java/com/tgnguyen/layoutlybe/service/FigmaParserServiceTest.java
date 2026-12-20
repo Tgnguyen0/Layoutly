@@ -126,4 +126,24 @@ class FigmaParserServiceTest {
         assertThat(freeform.getBounds().width()).isNull();
         assertThat(freeform.getChildren().get(0).getText()).isEqualTo("Hello");
     }
+
+    @Test
+    void keepsFigmaComponentIdOfInstancesAndImageRefOfImageFills() throws Exception {
+        DesignNode root = parser.parseDesignTree("""
+                {"document":{"id":"f","type":"FRAME","componentId":"ignored-on-frame","children":[
+                  {"id":"i","type":"INSTANCE","componentId":"1:23"},
+                  {"id":"r","type":"RECTANGLE","fills":[{"type":"SOLID","color":{"r":0,"g":0,"b":0,"a":1}},
+                                                       {"type":"IMAGE","imageRef":"abc123"}]},
+                  {"id":"h","type":"RECTANGLE","fills":[{"type":"IMAGE","imageRef":"hidden","visible":false}]}]}}
+                """);
+        assertThat(root.getComponentId()).isNull();                       // chi INSTANCE moi co componentId
+        assertThat(root.getChildren().get(0).getComponentId()).isEqualTo("1:23");
+        assertThat(root.getChildren().get(1).getStyle().getImageRef()).isEqualTo("abc123");
+        assertThat(root.getChildren().get(2).getStyle().getImageRef()).isNull();   // fill an khong tinh
+
+        DesignNode roundTrip = com.tgnguyen.layoutlybe.model.ir.DesignNodeMapper.fromLegacy(
+                com.tgnguyen.layoutlybe.model.ir.DesignNodeMapper.toLegacy(root));
+        assertThat(roundTrip.getChildren().get(0).getComponentId()).isEqualTo("1:23");
+        assertThat(roundTrip.getChildren().get(1).getStyle().getImageRef()).isEqualTo("abc123");
+    }
 }

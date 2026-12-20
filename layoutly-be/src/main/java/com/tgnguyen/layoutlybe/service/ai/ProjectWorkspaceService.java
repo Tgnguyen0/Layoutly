@@ -3,7 +3,9 @@ package com.tgnguyen.layoutlybe.service.ai;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tgnguyen.layoutlybe.model.ir.DesignNode;
 import com.tgnguyen.layoutlybe.service.AssetExportService;
+import com.tgnguyen.layoutlybe.service.DesignPlatformDetector;
 import com.tgnguyen.layoutlybe.service.DesignRootSelector;
+import com.tgnguyen.layoutlybe.service.ExportSelection;
 import com.tgnguyen.layoutlybe.service.FigmaSnapshotService;
 import com.tgnguyen.layoutlybe.service.HtmlProjectExportService;
 import com.tgnguyen.layoutlybe.service.ReactProjectExportService;
@@ -37,7 +39,9 @@ public class ProjectWorkspaceService {
     private FigmaSnapshotService snapshots;
 
     @Autowired
-    public void setSnapshotService(FigmaSnapshotService snapshots) { this.snapshots = snapshots; }
+    public void setSnapshotService(FigmaSnapshotService snapshots) {
+        this.snapshots = snapshots;
+    }
 
     @Autowired
     public ProjectWorkspaceService(
@@ -62,45 +66,64 @@ public class ProjectWorkspaceService {
     }
 
     public boolean knownRevision(String snapshotId, String revisionId) {
-        if ("rev_000_baseline".equals(revisionId)) return true;
+        if ("rev_000_baseline".equals(revisionId))
+            return true;
         try {
-            var history = objectMapper.readTree(getProjectDirectory(snapshotId).resolve("revisions_history.json").toFile());
-            for (var item : history) if (revisionId.equals(item.path("revisionId").asText())) return true;
+            var history = objectMapper
+                    .readTree(getProjectDirectory(snapshotId).resolve("revisions_history.json").toFile());
+            for (var item : history)
+                if (revisionId.equals(item.path("revisionId").asText()))
+                    return true;
             return false;
-        } catch (IOException ex) { return false; }
+        } catch (IOException ex) {
+            return false;
+        }
     }
 
     public void copyProject(String originalId, String nextId) {
         Path original = getProjectDirectory(originalId);
         Path next = getProjectDirectory(nextId);
-        if (Files.exists(next)) throw new IllegalArgumentException("Destination workspace already exists.");
-        if (!Files.isDirectory(original)) return;
+        if (Files.exists(next))
+            throw new IllegalArgumentException("Destination workspace already exists.");
+        if (!Files.isDirectory(original))
+            return;
         copyDirectory(original, next);
         for (String fileName : List.of("revisions_history.json", "accepted_revision.json")) {
             Path file = next.resolve(fileName);
-            if (!Files.isRegularFile(file)) continue;
+            if (!Files.isRegularFile(file))
+                continue;
             try {
                 var value = objectMapper.readTree(file.toFile());
-                if (value.isArray()) for (var item : value) ((com.fasterxml.jackson.databind.node.ObjectNode)item).put("snapshotId", nextId);
-                else ((com.fasterxml.jackson.databind.node.ObjectNode)value).put("snapshotId", nextId);
+                if (value.isArray())
+                    for (var item : value)
+                        ((com.fasterxml.jackson.databind.node.ObjectNode) item).put("snapshotId", nextId);
+                else
+                    ((com.fasterxml.jackson.databind.node.ObjectNode) value).put("snapshotId", nextId);
                 objectMapper.writeValue(file.toFile(), value);
-            } catch (IOException ex) { throw new IllegalStateException("Could not copy revision metadata.", ex); }
+            } catch (IOException ex) {
+                throw new IllegalStateException("Could not copy revision metadata.", ex);
+            }
         }
     }
 
     public synchronized Path getOrInitializeWorkspace(String snapshotId, String revisionId, String targetFramework) {
-        if (revisionId != null && !revisionId.isBlank() && !revisionId.matches("[a-zA-Z0-9_-]{1,80}")) throw new IllegalArgumentException("Revision ID khong hop le.");
+        if (revisionId != null && !revisionId.isBlank() && !revisionId.matches("[a-zA-Z0-9_-]{1,80}"))
+            throw new IllegalArgumentException("Revision ID khong hop le.");
         Path projectDir = frameworkDirectory(snapshotId, targetFramework);
 
-        String safeFramework = (targetFramework == null || targetFramework.isBlank()) ? "REACT" : targetFramework.toUpperCase();
-        Path revisionDir = projectDir.resolve("revisions").resolve(revisionId == null || revisionId.isBlank() ? "rev_000_baseline" : revisionId).normalize();
+        String safeFramework = (targetFramework == null || targetFramework.isBlank()) ? "REACT"
+                : targetFramework.toUpperCase();
+        Path revisionDir = projectDir.resolve("revisions")
+                .resolve(revisionId == null || revisionId.isBlank() ? "rev_000_baseline" : revisionId).normalize();
 
         if (!Files.isDirectory(revisionDir)) {
             Path acceptedDir = projectDir.resolve("accepted");
             Path baselineDir = projectDir.resolve("revisions").resolve("rev_000_baseline");
 
+            discardStaleBaseline(projectDir, baselineDir);
             if (!Files.isDirectory(baselineDir)) {
                 generateBaseline(snapshotId, baselineDir, safeFramework);
+                markBaselineCurrent(projectDir);
             }
 
             if (!revisionDir.equals(baselineDir)) {
@@ -112,10 +135,57 @@ public class ProjectWorkspaceService {
         return revisionDir;
     }
 
-    public Path getAcceptedWorkspaceDir(String snapshotId, String targetFramework) {
+    /**
+     * Tang khi cach sinh baseline thay doi (vd 2 = moi frame la 1 trang + tach
+     * component dung chung).
+     */
+    private static final String BASELINE_VERSION = "2";
+    private static final String BASELINE_MARKER = "baseline.version";
+
+    /**
+     * Baseline sinh bang logic cu (chi 1 trang, khong co src/components) bi cache
+     * tren dia nen explorer khong doi.
+     * Chi sinh lai khi workspace chua co revision nao khac baseline, de khong mat
+     * chinh sua cua nguoi dung/AI.
+     */
+    private void discardStaleBaseline(Path projectDir, Path baselineDir) {
+        if (!Files.isDirectory(baselineDir))
+            return;
+        try {
+            Path marker = projectDir.resolve(BASELINE_MARKER);
+            if (Files.isRegularFile(marker) && BASELINE_VERSION.equals(Files.readString(marker).trim()))
+                return;
+            Path revisions = baselineDir.getParent();
+            try (var children = Files.list(revisions)) {
+                if (children.anyMatch(child -> !child.equals(baselineDir)))
+                    return;
+            }
+            if (Files.exists(projectDir.resolve("revisions_history.json"))
+                    || Files.exists(projectDir.resolve("accepted_revision.json")))
+                return;
+            deleteDirectoryIfExists(baselineDir);
+            deleteDirectoryIfExists(projectDir.resolve("accepted"));
+        } catch (IOException e) {
+            throw new RuntimeException("Khong the lam moi baseline workspace: " + e.getMessage(), e);
+        }
+    }
+
+    private void markBaselineCurrent(Path projectDir) {
+        try {
+            Files.createDirectories(projectDir);
+            Files.writeString(projectDir.resolve(BASELINE_MARKER), BASELINE_VERSION);
+        } catch (IOException e) {
+            throw new RuntimeException("Khong the ghi baseline marker: " + e.getMessage(), e);
+        }
+    }
+
+    public synchronized Path getAcceptedWorkspaceDir(String snapshotId, String targetFramework) {
         validateId(snapshotId, "Snapshot ID");
         Path projectDir = frameworkDirectory(snapshotId, targetFramework);
         Path acceptedDir = projectDir.resolve("accepted");
+        // accepted/ la ban sao cua baseline cu: phai kiem tra baseline loi thoi truoc
+        // khi tra ve thang.
+        discardStaleBaseline(projectDir, projectDir.resolve("revisions").resolve("rev_000_baseline"));
 
         if (!Files.isDirectory(acceptedDir)) {
             return getOrInitializeWorkspace(snapshotId, "rev_000_baseline", targetFramework);
@@ -127,7 +197,8 @@ public class ProjectWorkspaceService {
     public void updateAcceptedWorkspace(String snapshotId, Path sourceRevisionDir) {
         validateId(snapshotId, "Snapshot ID");
         Path projectDir = sourceRevisionDir.toAbsolutePath().normalize().getParent().getParent();
-        if (!projectDir.startsWith(getProjectDirectory(snapshotId))) throw new SecurityException("Revision is outside its project.");
+        if (!projectDir.startsWith(getProjectDirectory(snapshotId)))
+            throw new SecurityException("Revision is outside its project.");
         Path acceptedDir = projectDir.resolve("accepted");
 
         try {
@@ -140,12 +211,14 @@ public class ProjectWorkspaceService {
 
     private Path frameworkDirectory(String snapshotId, String targetFramework) {
         String framework = targetFramework == null ? "REACT" : targetFramework.toUpperCase();
-        if (!List.of("REACT", "HTML").contains(framework)) throw new IllegalArgumentException("Unsupported workspace framework.");
+        if (!List.of("REACT", "HTML").contains(framework))
+            throw new IllegalArgumentException("Unsupported workspace framework.");
         Path project = getProjectDirectory(snapshotId);
         Path legacy = project.resolve("revisions/rev_000_baseline");
         boolean legacyReact = Files.isRegularFile(legacy.resolve("src/main.jsx"));
         boolean hasLegacy = Files.isDirectory(legacy);
-        if ((!hasLegacy && "REACT".equals(framework)) || (hasLegacy && legacyReact == "REACT".equals(framework))) return project;
+        if ((!hasLegacy && "REACT".equals(framework)) || (hasLegacy && legacyReact == "REACT".equals(framework)))
+            return project;
         return project.resolve(framework.toLowerCase());
     }
 
@@ -202,7 +275,8 @@ public class ProjectWorkspaceService {
     }
 
     public Map<String, List<String>> searchProjectCode(Path workspaceDir, String query) {
-        if (query == null || query.isBlank()) return Map.of();
+        if (query == null || query.isBlank())
+            return Map.of();
         String lowerQuery = query.toLowerCase();
 
         Map<String, List<String>> matches = new LinkedHashMap<>();
@@ -210,9 +284,11 @@ public class ProjectWorkspaceService {
 
         for (String relative : files) {
             try {
-                if (!relative.matches("(?i).*\\.(jsx?|tsx?|css|html?|json|md|txt)$")) continue;
+                if (!relative.matches("(?i).*\\.(jsx?|tsx?|css|html?|json|md|txt)$"))
+                    continue;
                 Path file = pathGuard.validateAndResolve(workspaceDir, relative);
-                if (Files.size(file) > 2_000_000) continue;
+                if (Files.size(file) > 2_000_000)
+                    continue;
                 List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
                 List<String> matchingLines = new ArrayList<>();
                 for (int i = 0; i < lines.size(); i++) {
@@ -256,20 +332,38 @@ public class ProjectWorkspaceService {
 
         try {
             Files.createDirectories(destinationDir);
-            DesignNode designIr = snapshots != null ? snapshots.requireSnapshot(snapshotId).getDesignIr() : readIr(snapshotId);
+            DesignNode designIr = snapshots != null ? snapshots.requireSnapshot(snapshotId).getDesignIr()
+                    : readIr(snapshotId);
             DesignNode selected = findNode(designIr, stored.metadata().rootNodeId());
-            designIr = DesignRootSelector.defaultPage(selected == null ? designIr : selected);
-            // Files/explorer can load before the preview; degrade gracefully if Figma rate-limits /images.
+            DesignNode designRoot = selected == null ? designIr : selected;
+            // Moi man hinh (frame) la 1 trang, giong ZIP export khi tick tat ca frame => co
+            // nhieu page va component dung chung.
+            // defaultPage() chi tra ve CANVAS dau tien nen ReactGeneratorService gop ca
+            // canvas thanh 1 trang duy nhat.
+            List<String> screenIds = new DesignPlatformDetector().catalog(snapshotId, designRoot).screens().stream()
+                    .map(screen -> screen.id()).toList();
+            try {
+                designIr = screenIds.isEmpty() ? DesignRootSelector.defaultPage(designRoot)
+                        : ExportSelection.resolve(designRoot, screenIds);
+            } catch (IllegalArgumentException noMatchingFrames) {
+                designIr = DesignRootSelector.defaultPage(designRoot);
+            }
+            // Files/explorer can load before the preview; degrade gracefully if Figma
+            // rate-limits /images.
             AssetExportService.AssetBundle assets = stored.assets();
             if (snapshots != null) {
                 try {
-                    AssetExportService.AssetBundle fetched = snapshots.getAssets(snapshotId).block(java.time.Duration.ofMinutes(3));
-                    if (fetched != null) assets = fetched;
+                    AssetExportService.AssetBundle fetched = snapshots.getAssets(snapshotId)
+                            .block(java.time.Duration.ofMinutes(3));
+                    if (fetched != null)
+                        assets = fetched;
                 } catch (Exception ignoredRateLimit) {
-                    // Keep cached/stored assets so workspace initialization never fails on Figma 429.
+                    // Keep cached/stored assets so workspace initialization never fails on Figma
+                    // 429.
                 }
             }
-            if (assets == null) assets = new AssetExportService.AssetBundle(Map.of(), Map.of());
+            if (assets == null)
+                assets = new AssetExportService.AssetBundle(Map.of(), Map.of());
 
             Map<String, byte[]> fileMap;
             if ("HTML".equalsIgnoreCase(framework)) {
@@ -290,7 +384,8 @@ public class ProjectWorkspaceService {
             copyDirectory(destinationDir, acceptedDir);
 
         } catch (Exception e) {
-            throw new RuntimeException("Loi khi tao baseline workspace cho snapshot " + snapshotId + ": " + e.getMessage(), e);
+            throw new RuntimeException(
+                    "Loi khi tao baseline workspace cho snapshot " + snapshotId + ": " + e.getMessage(), e);
         }
     }
 
@@ -326,12 +421,16 @@ public class ProjectWorkspaceService {
     }
 
     private DesignNode findNode(DesignNode node, String id) {
-        if (node == null) return null;
-        if (java.util.Objects.equals(node.getId(), id)) return node;
-        if (node.getChildren() != null) for (DesignNode child : node.getChildren()) {
-            DesignNode found = findNode(child, id);
-            if (found != null) return found;
-        }
+        if (node == null)
+            return null;
+        if (java.util.Objects.equals(node.getId(), id))
+            return node;
+        if (node.getChildren() != null)
+            for (DesignNode child : node.getChildren()) {
+                DesignNode found = findNode(child, id);
+                if (found != null)
+                    return found;
+            }
         return null;
     }
 
@@ -359,13 +458,15 @@ public class ProjectWorkspaceService {
     }
 
     private void deleteDirectoryIfExists(Path dir) throws IOException {
-        if (!Files.exists(dir)) return;
+        if (!Files.exists(dir))
+            return;
         try (var stream = Files.walk(dir)) {
             stream.sorted(Comparator.reverseOrder())
                     .forEach(p -> {
                         try {
                             Files.delete(p);
-                        } catch (IOException ignored) {}
+                        } catch (IOException ignored) {
+                        }
                     });
         }
     }

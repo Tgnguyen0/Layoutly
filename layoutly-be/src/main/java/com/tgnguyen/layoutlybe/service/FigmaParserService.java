@@ -60,6 +60,7 @@ public class FigmaParserService {
                 .linkTargetId(link.destinationId())
                 .transition(link.transition())
                 .linkNavigation(link.navigation())
+                .componentId("INSTANCE".equals(textOf(node, "type")) ? textOf(node, "componentId") : null)
                 .children(children)
                 .build();
     }
@@ -230,7 +231,20 @@ public class FigmaParserService {
                 .shadows(parseShadows(node))
                 .clipsContent(booleanOf(node, "clipsContent"))
                 .visible(booleanOf(node, "visible"))
+                .imageRef(extractImageRef(node.get("fills")))
                 .build();
+    }
+
+    /** imageRef cua fill IMAGE dau tien dang hien; null neu khong co. */
+    private String extractImageRef(JsonNode fills) {
+        if (fills == null || !fills.isArray()) return null;
+        for (JsonNode paint : fills) {
+            if (isVisible(paint) && "IMAGE".equals(textOf(paint, "type"))) {
+                String ref = textOf(paint, "imageRef");
+                if (ref != null && !ref.isBlank()) return ref;
+            }
+        }
+        return null;
     }
 
     private List<Double> parseCornerRadii(JsonNode node) {
