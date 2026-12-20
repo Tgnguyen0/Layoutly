@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { downloadAiExport, downloadSnapshotExport, figmaApi, snapshotApi } from '../lib/api.js'
 import { parseDesignTarget } from '../lib/workspace.js'
 import { projectApi } from '../lib/projects.js'
@@ -192,15 +192,15 @@ export default function useSnapshotWorkspace() {
     })
     if (success) setStatus('Đã lưu dự án và phiên bản hiện tại.')
   }
-  async function exportProject(format, type = 'AUTO') {
+  async function exportProject(format, type = 'AUTO', frameIds = []) {
     if (!snapshot) return
     const success = await operation('export', async () => {
       if (!projectRef.current) await persistSnapshot(snapshot)
       return acceptedRevision && acceptedRevision.targetFramework === format
         ? downloadAiExport(snapshot.snapshotId, acceptedRevision.revisionId, acceptedRevision.targetFramework)
-        : downloadSnapshotExport(snapshot.snapshotId, format, type)
+        : downloadSnapshotExport(snapshot.snapshotId, format, type, frameIds)
     })
-    if (success) setStatus(`Đã tải ZIP ${format}.`)
+    if (success) setStatus(frameIds.length ? `Đã tải ZIP ${format} (${frameIds.length} frame đã chọn).` : `Đã tải ZIP ${format}.`)
   }
   async function validateToken() {
     if (!token.trim()) { setError('Nhập token trước khi kiểm tra.'); return }
@@ -234,6 +234,13 @@ export default function useSnapshotWorkspace() {
       if (alive.current) setOptBusy(false)
     }
   }
+  // Component dùng chung do BE tách ra: các file src/components/*.jsx|tsx trong workspace đang xem.
+  const sharedComponents = useMemo(() => files
+    .filter(file => /^src\/components\/[^/]+\.(jsx|tsx)$/.test(file))
+    .map(file => {
+      const base = file.split('/').pop().replace(/\.(jsx|tsx)$/, '')
+      return { file, name: base.split(/[-_]/).filter(Boolean).map(part => part[0].toUpperCase() + part.slice(1)).join('') || base }
+    }), [files])
   const activeScreen = screens?.screens?.find(s => s.id === selectedScreenId) || screens?.screens?.[0] || null
   const effectivePlatform = platformMode === 'AUTO' ? (activeScreen?.platform || screens?.detectedPlatform || 'DESKTOP_WEB') : platformMode
   const refreshCode = useCallback(() => setVersion(v => v + 1), [])
@@ -243,5 +250,5 @@ export default function useSnapshotWorkspace() {
   function acceptRevision(revision) { setAcceptedRevision(revision); showRevision(revision) }
   function rejectRevisionView(revision) { if (viewRevision?.revisionId === revision.revisionId) showRevision(acceptedRevision); if (comparisonDraft?.revisionId === revision.revisionId) setComparisonDraft(null) }
   function selectFile(file) { setTab(file.endsWith('.css') ? 'CSS' : file.endsWith('.html') ? 'HTML' : 'REACT'); setSelectedFile(file) }
-  return { project, saveProject, snapshot, tree, screens, activeScreen, selectedScreenId, setSelectedScreenId: selectScreen, platformMode, setPlatformMode, effectivePlatform, code, tab, setTab: changeTab, optEnabled, setOptEnabled, optLevel, setOptLevel, optResult, optBusy, optViewMode, setOptViewMode, runOptimization, busy, error, status, version, token, setToken, bridge, importDesign, openSnapshot, refresh, exportProject, validateToken, saveFixture, refreshCode, files, selectedFile, setSelectedFile: selectFile, acceptedRevision, viewRevision, setViewRevision: showRevision, acceptRevision, rejectRevisionView, comparisonDraft }
+  return { sharedComponents, project, saveProject, snapshot, tree, screens, activeScreen, selectedScreenId, setSelectedScreenId: selectScreen, platformMode, setPlatformMode, effectivePlatform, code, tab, setTab: changeTab, optEnabled, setOptEnabled, optLevel, setOptLevel, optResult, optBusy, optViewMode, setOptViewMode, runOptimization, busy, error, status, version, token, setToken, bridge, importDesign, openSnapshot, refresh, exportProject, validateToken, saveFixture, refreshCode, files, selectedFile, setSelectedFile: selectFile, acceptedRevision, viewRevision, setViewRevision: showRevision, acceptRevision, rejectRevisionView, comparisonDraft }
 }

@@ -27,4 +27,6 @@ public class StyleSpec {
     List<ShadowSpec> shadows;
     Boolean clipsContent;
     Boolean visible;
+    /** Hash anh (Figma imageRef) cua fill IMAGE dau tien dang hien; dung de phan biet anh khac nhau cung ten layer. */
+    String imageRef;
 }

@@ -6,6 +6,7 @@ import com.tgnguyen.layoutlybe.dto.SnapshotResponse;
 import com.tgnguyen.layoutlybe.model.ir.DesignNode;
 import com.tgnguyen.layoutlybe.model.snapshot.FigmaSnapshot;
 import com.tgnguyen.layoutlybe.model.snapshot.ImportSource;
+import com.tgnguyen.layoutlybe.service.ExportSelection;
 import com.tgnguyen.layoutlybe.service.AssetExportService;
 import com.tgnguyen.layoutlybe.service.CssGeneratorService;
 import com.tgnguyen.layoutlybe.service.DesignPlatformDetector;
@@ -283,13 +284,19 @@ public class SnapshotController {
         });
     }
 
+    public Mono<ResponseEntity<byte[]>> export(String snapshotId, String format, String type) {
+        return export(snapshotId, format, type, null);
+    }
+
+    /** frameIds rong/khong co => tai tat ca (hanh vi cu); co frameIds => chi export cac frame do. */
     @GetMapping("/snapshots/{snapshotId}/export")
     public Mono<ResponseEntity<byte[]>> export(@PathVariable String snapshotId,
                                                 @RequestParam(defaultValue = "HTML") String format,
-                                                @RequestParam(defaultValue = "AUTO") String type) {
+                                                @RequestParam(defaultValue = "AUTO") String type,
+                                                @RequestParam(required = false) List<String> frameIds) {
         var owner = savedProjects == null ? null : com.tgnguyen.layoutlybe.security.CurrentUser.id();
         FigmaSnapshot snapshot = snapshotService.requireSnapshot(snapshotId);
-        DesignNode exportRoot = DesignRootSelector.defaultPage(selectedRoot(snapshot));
+        DesignNode exportRoot = ExportSelection.resolve(selectedRoot(snapshot), frameIds);
         return snapshotService.getAssets(snapshotId).publishOn(reactor.core.scheduler.Schedulers.boundedElastic()).map(assets -> {
             boolean reactNative = "REACT_NATIVE".equalsIgnoreCase(format) || "RN".equalsIgnoreCase(format);
             boolean react = "REACT".equalsIgnoreCase(format);
