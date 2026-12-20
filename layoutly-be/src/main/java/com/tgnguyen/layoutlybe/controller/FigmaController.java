@@ -34,7 +34,8 @@ public class FigmaController {
     private com.tgnguyen.layoutlybe.service.SavedProjectService savedProjects;
 
     private Mono<com.tgnguyen.layoutlybe.model.snapshot.FigmaSnapshot> ownedImport(String fileKey, String token) {
-        if (savedProjects == null) return snapshotService.getOrImportByFileKey(fileKey, token);
+        if (savedProjects == null)
+            return snapshotService.getOrImportByFileKey(fileKey, token);
         var owner = com.tgnguyen.layoutlybe.security.CurrentUser.id();
         return snapshotService.importPrivateSnapshot(fileKey, null, token)
                 .publishOn(reactor.core.scheduler.Schedulers.boundedElastic())
@@ -59,8 +60,7 @@ public class FigmaController {
             ReactGeneratorService reactGeneratorService,
             ReactProjectExportService reactProjectExportService,
             FigmaSnapshotService snapshotService,
-            HtmlProjectExportService htmlProjectExportService
-    ) {
+            HtmlProjectExportService htmlProjectExportService) {
         this.figmaService = figmaService;
         this.figmaParserService = figmaParserService;
         this.htmlGeneratorService = htmlGeneratorService;
@@ -72,7 +72,8 @@ public class FigmaController {
     }
 
     // GET /api/figma/me
-    // Header X-Figma-Token la optional: neu khong gui, se dung figma.api.token cau hinh san
+    // Header X-Figma-Token la optional: neu khong gui, se dung figma.api.token cau
+    // hinh san
     @GetMapping(value = "/me", produces = MediaType.APPLICATION_JSON_VALUE)
     public Mono<String> me(@RequestHeader(value = TOKEN_HEADER, required = false) String token) {
         return figmaService.getMe(token);
@@ -81,42 +82,44 @@ public class FigmaController {
     // GET /api/figma/file/{fileKey}
     @GetMapping(value = "/file/{fileKey}", produces = MediaType.APPLICATION_JSON_VALUE)
     public Mono<String> getFile(@PathVariable String fileKey,
-                                 @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
         return figmaService.getFile(fileKey, token);
     }
 
     // GET /api/figma/file/{fileKey}/nodes?ids=1:2,1:3
     @GetMapping(value = "/file/{fileKey}/nodes", produces = MediaType.APPLICATION_JSON_VALUE)
     public Mono<String> getNodes(@PathVariable String fileKey,
-                                  @RequestParam String ids,
-                                  @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+            @RequestParam String ids,
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
         return figmaService.getFileNodes(fileKey, ids, token);
     }
 
     // GET /api/figma/file/{fileKey}/images?ids=1:2,1:3&format=png
     @GetMapping(value = "/file/{fileKey}/images", produces = MediaType.APPLICATION_JSON_VALUE)
     public Mono<String> getImages(@PathVariable String fileKey,
-                                   @RequestParam String ids,
-                                   @RequestParam(defaultValue = "png") String format,
-                                   @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+            @RequestParam String ids,
+            @RequestParam(defaultValue = "png") String format,
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
         return figmaService.getImages(fileKey, ids, format, token);
     }
 
     // GET /api/figma/file/{fileKey}/components
     @GetMapping(value = "/file/{fileKey}/components", produces = MediaType.APPLICATION_JSON_VALUE)
     public Mono<String> getComponents(@PathVariable String fileKey,
-                                       @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
         return figmaService.getFileComponents(fileKey, token);
     }
 
     // GET /api/figma/file/{fileKey}/structure
-    // Endpoint moi: backend TU PARSE va phan tich cay Document->Canvas->Frame->Node,
-    // tra ve so lieu tong hop (dem theo type, do sau, danh sach Auto Layout frame...)
+    // Endpoint moi: backend TU PARSE va phan tich cay
+    // Document->Canvas->Frame->Node,
+    // tra ve so lieu tong hop (dem theo type, do sau, danh sach Auto Layout
+    // frame...)
     // Khac voi /file (chi forward JSON tho), day la bang chung backend Java thuc su
     // "hieu" cau truc, khong chi hien thi o frontend.
     @GetMapping(value = "/file/{fileKey}/structure", produces = MediaType.APPLICATION_JSON_VALUE)
     public Mono<StructureSummary> getStructure(@PathVariable String fileKey,
-                                                @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
         return ownedImport(fileKey, token)
                 .map(snapshot -> figmaService.analyzeStructureJson(snapshot.getRawJson()));
     }
@@ -124,54 +127,67 @@ public class FigmaController {
     // GET /api/figma/file/{fileKey}/styles
     @GetMapping(value = "/file/{fileKey}/styles", produces = MediaType.APPLICATION_JSON_VALUE)
     public Mono<String> getStyles(@PathVariable String fileKey,
-                                   @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
         return figmaService.getFileStyles(fileKey, token);
     }
 
-    // GET /api/figma/file/{fileKey}/tree — tra ve cay UI da chuan hoa, thay vi JSON tho cua Figma
+    // GET /api/figma/file/{fileKey}/tree — tra ve cay UI da chuan hoa, thay vi JSON
+    // tho cua Figma
     @GetMapping(value = "/file/{fileKey}/tree", produces = MediaType.APPLICATION_JSON_VALUE)
-    public Mono<UINode> getTree(@PathVariable String fileKey, @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+    public Mono<UINode> getTree(@PathVariable String fileKey,
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
         return ownedImport(fileKey, token)
                 .map(snapshot -> DesignNodeMapper.toLegacy(snapshot.getDesignIr()));
     }
 
-    // GET /api/figma/file/{fileKey}/ir - framework-neutral Design IR used by all generators.
+    // GET /api/figma/file/{fileKey}/ir - framework-neutral Design IR used by all
+    // generators.
     @GetMapping(value = "/file/{fileKey}/ir", produces = MediaType.APPLICATION_JSON_VALUE)
     public Mono<DesignNode> getDesignIr(@PathVariable String fileKey,
-                                        @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
         return ownedImport(fileKey, token)
                 .map(snapshot -> snapshot.getDesignIr());
     }
 
-    // GET /api/figma/file/{fileKey}/html — sinh HTML cau truc (chua co CSS) tu cay UI
+    // GET /api/figma/file/{fileKey}/html — sinh HTML cau truc (chua co CSS) tu cay
+    // UI
     @GetMapping(value = "file/{fileKey}/html", produces = MediaType.TEXT_PLAIN_VALUE)
-    public Mono<String> getHtml(@PathVariable String fileKey, @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+    public Mono<String> getHtml(@PathVariable String fileKey,
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
         return ownedImport(fileKey, token)
                 .map(snapshot -> htmlGeneratorService.generate(snapshot.getDesignIr()));
     }
 
-    // GET /api/figma/file/{fileKey}/react - returns the first generated page component for quick inspection.
+    // GET /api/figma/file/{fileKey}/react - returns the first generated page
+    // component for quick inspection.
     @GetMapping(value = "/file/{fileKey}/react", produces = MediaType.TEXT_PLAIN_VALUE)
     public Mono<String> getReact(@PathVariable String fileKey,
-                                 @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
         return ownedImport(fileKey, token)
                 .map(snapshot -> reactGeneratorService.generate(snapshot.getDesignIr()));
     }
 
-    // GET /api/figma/file/{fileKey}/css — sinh CSS rieng, tach biet hoan toan voi HTML.
-    // Dung chung voi /html o tren de co du 2 file rieng le (khong dong goi ZIP, khong inline).
-    // Luu y: anh (background-image) se KHONG co URL o day, vi lay URL preview tu Figma
-    // can goi them 1 request rieng (xem AssetExportService.getPreviewImageUrls) - endpoint
+    // GET /api/figma/file/{fileKey}/css — sinh CSS rieng, tach biet hoan toan voi
+    // HTML.
+    // Dung chung voi /html o tren de co du 2 file rieng le (khong dong goi ZIP,
+    // khong inline).
+    // Luu y: anh (background-image) se KHONG co URL o day, vi lay URL preview tu
+    // Figma
+    // can goi them 1 request rieng (xem AssetExportService.getPreviewImageUrls) -
+    // endpoint
     // nay chi phuc vu xem nhanh phan style layout/mau/chu, chua co asset that.
     @GetMapping(value = "/file/{fileKey}/css", produces = "text/css")
-    public Mono<String> getCss(@PathVariable String fileKey, @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+    public Mono<String> getCss(@PathVariable String fileKey,
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
         return ownedImport(fileKey, token)
                 .map(snapshot -> cssGeneratorService.generate(snapshot.getDesignIr()));
     }
 
-    // GET /api/figma/file/{fileKey}/export — tra ve file ZIP gom index.html + styles.css, tai xuong thuc su
+    // GET /api/figma/file/{fileKey}/export — tra ve file ZIP gom index.html +
+    // styles.css, tai xuong thuc su
     @GetMapping(value = "/file/{fileKey}/preview", produces = MediaType.TEXT_HTML_VALUE)
-    public Mono<String> getPreview(@PathVariable String fileKey, @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+    public Mono<String> getPreview(@PathVariable String fileKey,
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
         return ownedImport(fileKey, token)
                 .flatMap(snapshot -> snapshotService.getAssets(snapshot.getSnapshotId())
                         .map(assets -> {
@@ -182,34 +198,42 @@ public class FigmaController {
                                             + java.nio.file.Path.of(path).getFileName()));
                             String html = htmlGeneratorService.generate(snapshot.getDesignIr());
                             String css = cssGeneratorService.generate(snapshot.getDesignIr(), imageUrls);
-                            return html.replace("<link rel=\"stylesheet\" href=\"styles.css\">", "<style>\n" + css + "\n</style>");
+                            return html.replace("<link rel=\"stylesheet\" href=\"styles.css\">",
+                                    "<style>\n" + css + "\n</style>");
                         }));
     }
 
-    // GET /api/figma/file/{fileKey}/export?type=FRAME (type la optional, mac dinh FRAME)
-    // Xuat ZIP gom NHIEU file .html rieng biet - moi node co type khop se thanh 1 file,
+    // GET /api/figma/file/{fileKey}/export?type=FRAME (type la optional, mac dinh
+    // FRAME)
+    // Xuat ZIP gom NHIEU file .html rieng biet - moi node co type khop se thanh 1
+    // file,
     // KHONG con gop chung tat ca vao 1 index.html duy nhat nhu truoc nua.
-    // Vi du: mac dinh type=FRAME -> file dat theo ten tung Frame (hero-section.html,
-    // footer.html...). Muon tach theo don vi khac (SECTION, COMPONENT...) thi truyen
-    // ?type=SECTION. Neu khong tim thay node nao khop type, tra loi HTTP 400 kem message
+    // Vi du: mac dinh type=FRAME -> file dat theo ten tung Frame
+    // (hero-section.html,
+    // footer.html...). Muon tach theo don vi khac (SECTION, COMPONENT...) thi
+    // truyen
+    // ?type=SECTION. Neu khong tim thay node nao khop type, tra loi HTTP 400 kem
+    // message
     // ro rang thay vi zip rong kho hieu.
     @GetMapping("/file/{fileKey}/export")
     public Mono<ResponseEntity<byte[]>> exportZip(@PathVariable String fileKey,
-                                                  @RequestParam(defaultValue = "AUTO") String type,
-                                                  @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+            @RequestParam(defaultValue = "AUTO") String type,
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
         return ownedImport(fileKey, token)
                 .flatMap(snapshot -> snapshotService.getAssets(snapshot.getSnapshotId())
                         .map(assets -> ResponseEntity.ok()
                                 .contentType(MediaType.parseMediaType("application/zip"))
                                 .header(HttpHeaders.CONTENT_DISPOSITION,
-                                        ContentDisposition.attachment().filename(fileKey + "-export.zip").build().toString())
+                                        ContentDisposition.attachment().filename(fileKey + "-export.zip").build()
+                                                .toString())
                                 .body(htmlProjectExportService.export(snapshot.getDesignIr(), assets, type))));
     }
 
-    // GET /api/figma/file/{fileKey}/export/react - runnable React 18 + Vite project.
+    // GET /api/figma/file/{fileKey}/export/react - runnable React 18 + Vite
+    // project.
     @GetMapping("/file/{fileKey}/export/react")
     public Mono<ResponseEntity<byte[]>> exportReact(@PathVariable String fileKey,
-                                                     @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
         return ownedImport(fileKey, token)
                 .flatMap(snapshot -> snapshotService.getAssets(snapshot.getSnapshotId())
                         .map(assets -> ResponseEntity.ok()
@@ -222,19 +246,22 @@ public class FigmaController {
     }
 
     // POST /api/figma/test/export-by-type?type=CANVAS
-    // Endpoint danh RIENG CHO TEST: nhan JSON Figma da luu san trong body (khong goi Figma
-    // API that), de test di test lai khong gioi han so lan, KHONG CO RUI RO KHOA TAI KHOAN
+    // Endpoint danh RIENG CHO TEST: nhan JSON Figma da luu san trong body (khong
+    // goi Figma
+    // API that), de test di test lai khong gioi han so lan, KHONG CO RUI RO KHOA
+    // TAI KHOAN
     // du test hang tram lan trong 1 buoi debug.
     //
     // Cach dung:
-    //   1. Goi 1 LAN DUY NHAT: GET /file/{fileKey} -> luu ra figma-sample.json
-    //   2. Test khong gioi han:
-    //      curl -X POST "http://localhost:8080/api/figma/test/export-by-type?type=CANVAS" \
-    //        -H "Content-Type: application/json" \
-    //        --data-binary @figma-sample.json -o export.zip
+    // 1. Goi 1 LAN DUY NHAT: GET /file/{fileKey} -> luu ra figma-sample.json
+    // 2. Test khong gioi han:
+    // curl -X POST
+    // "http://localhost:8080/api/figma/test/export-by-type?type=CANVAS" \
+    // -H "Content-Type: application/json" \
+    // --data-binary @figma-sample.json -o export.zip
     @PostMapping(value = "/test/export-by-type", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<byte[]> testExportByType(@RequestBody String rawJson,
-                                                     @RequestParam(defaultValue = "CANVAS") String type) {
+            @RequestParam(defaultValue = "CANVAS") String type) {
         try {
             var tree = figmaParserService.parseDesignTree(rawJson);
             Map<String, String> htmlFiles = htmlGeneratorService.generateByType(tree, type);

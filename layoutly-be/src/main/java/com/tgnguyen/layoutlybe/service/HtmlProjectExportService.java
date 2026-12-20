@@ -15,7 +15,7 @@ public class HtmlProjectExportService {
     private final CssGeneratorService cssGeneratorService;
 
     public HtmlProjectExportService(HtmlGeneratorService htmlGeneratorService,
-                                    CssGeneratorService cssGeneratorService) {
+            CssGeneratorService cssGeneratorService) {
         this.htmlGeneratorService = htmlGeneratorService;
         this.cssGeneratorService = cssGeneratorService;
     }
