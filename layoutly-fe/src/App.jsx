@@ -107,7 +107,7 @@ function BrandMark() {
       </span>
       <span className="leading-none">
         <strong className="block text-[22px] font-black text-[#001817]">Layoutly</strong>
-        <span className="mt-1 block text-[10px] font-extrabold uppercase tracking-[0.22em] text-[#00a99d]">Figma to code</span>
+        <span className="mt-1 block text-[10px] font-extrabold uppercase tracking-[0.22em] text-[#00a99d]">Design to code</span>
       </span>
     </a>
   )
@@ -633,7 +633,7 @@ function WorkspaceApp() {
         <div className="min-w-0">
           <p className="text-xs font-black uppercase tracking-[0.28em] text-[#00a99d]">Private bridge - Code studio - Fresh output</p>
           <h1 className="mt-5 max-w-[840px] text-[clamp(46px,7vw,92px)] font-black leading-[0.95] tracking-[-0.03em] text-[#001817]">
-            Tao code tu Figma. <span className="text-[#00a99d]">Giu chat rieng.</span>
+            Tao code tu thiet ke. <span className="text-[#00a99d]">Giu chat rieng.</span>
           </h1>
           <p className="mt-6 max-w-2xl text-lg font-semibold leading-8 text-[#4d5b57]">
             Layoutly giu workflow hien tai cua ban: sync tu plugin, preview local, xem code va export HTML/CSS hoac React.

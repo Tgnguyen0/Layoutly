@@ -328,7 +328,7 @@ public class ProjectWorkspaceService {
     private void generateBaseline(String snapshotId, Path destinationDir, String framework) {
         SnapshotStorageService.StoredSnapshot stored = snapshotStorageService.load(snapshotId)
                 .orElseThrow(() -> new com.tgnguyen.layoutlybe.exception.SnapshotNotFoundException(
-                        "Khong tim thay snapshot ID: " + snapshotId + ". Hay import lai thiet ke tu Figma."));
+                        "Khong tim thay snapshot ID: " + snapshotId + ". Hay import lai thiet ke."));
 
         try {
             Files.createDirectories(destinationDir);

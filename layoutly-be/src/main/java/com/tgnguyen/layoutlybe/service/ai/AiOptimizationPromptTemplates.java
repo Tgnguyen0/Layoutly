@@ -65,7 +65,7 @@ public final class AiOptimizationPromptTemplates {
         };
 
         return """
-                You are a Senior Front-end Architect reviewing and refactoring generated Figma-to-Code output.
+                You are a Senior Front-end Architect reviewing and refactoring generated Design-to-Code output.
                 Act as a disciplined human code reviewer — NEVER redesign the UI and NEVER sacrifice visual fidelity.
 
                 """ + levelInstructions + "\n" + platformInstructions + """

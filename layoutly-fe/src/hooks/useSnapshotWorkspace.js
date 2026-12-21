@@ -164,6 +164,10 @@ export default function useSnapshotWorkspace() {
     if (!target.fileKey || !token.trim()) { setError('Nhập URL Figma hợp lệ và personal access token.'); return false }
     return operation('import', async () => persistSnapshot((await snapshotApi.importFigma(token.trim(), { ...target, figmaUrl: input })).json))
   }
+  async function importSketch(file, onProgress) {
+    if (!file?.name.toLowerCase().endsWith('.sketch')) { setError('Hãy chọn một file .sketch.'); return false }
+    return operation('import', async () => persistSnapshot((await snapshotApi.importSketch(file, onProgress)).json))
+  }
   async function persistSnapshot(data) {
     const current = projectRef.current
     const result = current
@@ -250,5 +254,5 @@ export default function useSnapshotWorkspace() {
   function acceptRevision(revision) { setAcceptedRevision(revision); showRevision(revision) }
   function rejectRevisionView(revision) { if (viewRevision?.revisionId === revision.revisionId) showRevision(acceptedRevision); if (comparisonDraft?.revisionId === revision.revisionId) setComparisonDraft(null) }
   function selectFile(file) { setTab(file.endsWith('.css') ? 'CSS' : file.endsWith('.html') ? 'HTML' : 'REACT'); setSelectedFile(file) }
-  return { sharedComponents, project, saveProject, snapshot, tree, screens, activeScreen, selectedScreenId, setSelectedScreenId: selectScreen, platformMode, setPlatformMode, effectivePlatform, code, tab, setTab: changeTab, optEnabled, setOptEnabled, optLevel, setOptLevel, optResult, optBusy, optViewMode, setOptViewMode, runOptimization, busy, error, status, version, token, setToken, bridge, importDesign, openSnapshot, refresh, exportProject, validateToken, saveFixture, refreshCode, files, selectedFile, setSelectedFile: selectFile, acceptedRevision, viewRevision, setViewRevision: showRevision, acceptRevision, rejectRevisionView, comparisonDraft }
+  return { sharedComponents, project, saveProject, snapshot, tree, screens, activeScreen, selectedScreenId, setSelectedScreenId: selectScreen, platformMode, setPlatformMode, effectivePlatform, code, tab, setTab: changeTab, optEnabled, setOptEnabled, optLevel, setOptLevel, optResult, optBusy, optViewMode, setOptViewMode, runOptimization, busy, error, status, version, token, setToken, bridge, importDesign, importSketch, openSnapshot, refresh, exportProject, validateToken, saveFixture, refreshCode, files, selectedFile, setSelectedFile: selectFile, acceptedRevision, viewRevision, setViewRevision: showRevision, acceptRevision, rejectRevisionView, comparisonDraft }
 }
