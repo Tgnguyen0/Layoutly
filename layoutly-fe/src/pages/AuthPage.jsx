@@ -119,8 +119,8 @@ export default function AuthPage({ mode }) {
         <Brand />
         <div className="ly-auth-story"><span className="ly-eyebrow">THIẾT KẾ CỦA BẠN. MÃ NGUỒN CỦA BẠN.</span>
           <h1 id="auth-intro-title">Ý tưởng tốt xứng đáng được thành hình.</h1>
-          <p>Đưa thiết kế Figma vào một không gian làm việc, xem giao diện và xuất mã nguồn để tiếp tục xây dựng.</p>
-          <div className="ly-auth-workflow" aria-label="Quy trình thiết kế"><div><Layers3 size={25} /><span>Thiết kế</span><small>Figma</small></div><ArrowRight size={20} /><div><span className="ly-code-symbol">&lt;/&gt;</span><span>Phát triển</span><small>HTML · React</small></div><ArrowRight size={20} /><div><Check size={25} /><span>Sẵn sàng</span><small>Mã nguồn của bạn</small></div></div>
+          <p>Đưa thiết kế Figma hoặc Sketch vào một không gian làm việc, xem giao diện và xuất mã nguồn để tiếp tục xây dựng.</p>
+          <div className="ly-auth-workflow" aria-label="Quy trình thiết kế"><div><Layers3 size={25} /><span>Thiết kế</span><small>Figma · Sketch</small></div><ArrowRight size={20} /><div><span className="ly-code-symbol">&lt;/&gt;</span><span>Phát triển</span><small>HTML · React</small></div><ArrowRight size={20} /><div><Check size={25} /><span>Sẵn sàng</span><small>Mã nguồn của bạn</small></div></div>
           <p className="ly-auth-caption">Từ những chi tiết nhỏ, đến một sản phẩm hoàn chỉnh.</p>
         </div>
         <a href="/" className="ly-text-link"><ArrowLeft size={16} />Quay lại trang chủ</a>

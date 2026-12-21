@@ -18,7 +18,7 @@ import '../styles/accounts.css'
 import '../styles/landing.css'
 
 const authRoutes = { '/login': 'login', '/register': 'register', '/forgot-password': 'forgot', '/reset-password': 'reset' }
-const titles = { '/': 'Layoutly - Figma to code', '/login': 'Đăng nhập - Layoutly', '/register': 'Đăng ký - Layoutly', '/forgot-password': 'Quên mật khẩu - Layoutly', '/terms': 'Điều khoản & dữ liệu - Layoutly', '/account': 'Tài khoản - Layoutly', '/settings': 'Bảo mật - Layoutly' }
+const titles = { '/': 'Layoutly - Design to code', '/login': 'Đăng nhập - Layoutly', '/register': 'Đăng ký - Layoutly', '/forgot-password': 'Quên mật khẩu - Layoutly', '/terms': 'Điều khoản & dữ liệu - Layoutly', '/account': 'Tài khoản - Layoutly', '/settings': 'Bảo mật - Layoutly' }
 
 export default function PublicSite({ route }) {
   const accountRoute = route === '/account' || route === '/settings'
