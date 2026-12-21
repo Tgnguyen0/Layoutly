@@ -130,6 +130,28 @@ function withNodeId(path, nodeId) {
 }
 
 export const snapshotApi = {
+  // fetch khong bao duoc tien trinh upload nen dung XMLHttpRequest.
+  importSketch: async (file, onProgress) => {
+    const headers = await csrfHeaders()
+    const body = new FormData()
+    body.append('file', file)
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', `${BASE}/sketch/import`)
+      Object.entries(headers).forEach(([name, value]) => xhr.setRequestHeader(name, value))
+      xhr.upload.onprogress = event => {
+        if (event.lengthComputable) onProgress?.(Math.round(event.loaded / event.total * 100))
+      }
+      xhr.onload = () => {
+        let json = null
+        try { json = JSON.parse(xhr.responseText) } catch { /* khong phai JSON */ }
+        if (xhr.status >= 200 && xhr.status < 300 && json) resolve({ json })
+        else reject(new Error(json?.message || `HTTP ${xhr.status}`))
+      }
+      xhr.onerror = () => reject(new Error('Không kết nối được backend.'))
+      xhr.send(body)
+    })
+  },
   bridgeStatus: () => request('/bridge/status'),
   importFigma: (token, target) => request('/figma/import', {
     token,

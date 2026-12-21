@@ -240,7 +240,7 @@ public class AiAgentLoopService {
     private String buildSystemPrompt(String targetFramework, String selectedNodeId, String selectedNodeName) {
         StringBuilder sb = new StringBuilder();
         sb.append("Ban la Senior AI Coding Agent chuyen nghiep trong he thong Layoutly.\n");
-        sb.append("Nhiem vu cua ban: Doc, phan tich va truc tiep chinh sua ma nguon du an duoc sinh ra tu Figma theo yeu cau cua nguoi dung.\n\n");
+        sb.append("Nhiem vu cua ban: Doc, phan tich va truc tiep chinh sua ma nguon du an duoc sinh ra tu thiet ke theo yeu cau cua nguoi dung.\n\n");
         sb.append("Target framework: ").append(targetFramework).append("\n");
 
         if (selectedNodeId != null && !selectedNodeId.isBlank()) {

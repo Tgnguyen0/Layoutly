@@ -136,7 +136,7 @@ public class FigmaSnapshotService {
         FigmaSnapshot loaded = storageService.load(snapshotId)
                 .map(this::restoreSnapshot)
                 .orElseThrow(() -> new com.tgnguyen.layoutlybe.exception.SnapshotNotFoundException(
-                        "Khong tim thay snapshot: " + snapshotId + ". Snapshot co the da bi xoa khi may chu khoi dong lai, hay import lai thiet ke tu Figma."));
+                        "Khong tim thay snapshot: " + snapshotId + ". Snapshot co the da bi xoa khi may chu khoi dong lai, hay import lai thiet ke."));
         snapshotsById.put(snapshotId, loaded);
         if (loaded.getSource() == ImportSource.FIGMA_REST && hasText(loaded.getFileKey())) {
             rememberSnapshotKey(loaded);
@@ -156,7 +156,7 @@ public class FigmaSnapshotService {
     public Mono<AssetExportService.AssetBundle> getAssets(String snapshotId) {
         FigmaSnapshot snapshot = requireSnapshot(snapshotId);
         if (snapshot.getAssets() != null) return Mono.just(snapshot.getAssets());
-        if (snapshot.getSource() == ImportSource.FIGMA_PLUGIN) {
+        if (snapshot.getSource() != ImportSource.FIGMA_REST) {
             return Mono.just(new AssetExportService.AssetBundle(Map.of(), Map.of()));
         }
 
